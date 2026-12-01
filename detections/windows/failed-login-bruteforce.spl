@@ -1,0 +1,9 @@
+﻿index=* source="WinEventLog:Security" EventCode=4625 earliest=-5m
+| eval target_user=lower(user)
+| eval source_ip=coalesce(src_ip,"unknown")
+| sort 0 _time
+| streamstats time_window=5m count as failed_attempts by host target_user source_ip
+| where failed_attempts >= 3
+| eval severity="high"
+| eval detection_name="Windows Failed Login Brute Force"
+| table _time host target_user source_ip failed_attempts severity detection_name
