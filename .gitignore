@@ -1,6 +1,7 @@
-﻿# Secrets and credentials
+# Secrets and credentials
 .env
 .env.*
+!.env.example
 *.pem
 *.key
 secrets/
@@ -19,3 +20,14 @@ venv/
 # Node.js
 node_modules/
 dist/
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Test and linter caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/

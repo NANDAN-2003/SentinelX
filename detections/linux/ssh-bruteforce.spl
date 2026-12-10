@@ -1,0 +1,9 @@
+index=* (sourcetype=linux_secure OR source="/var/log/auth.log") process=sshd ("Failed password" OR action=failure)
+| eval target_user=lower(coalesce(user, "unknown"))
+| eval source_ip=coalesce(src_ip, src, "unknown")
+| sort 0 _time
+| streamstats time_window=5m count as failed_attempts by host target_user source_ip
+| where failed_attempts >= 5
+| eval severity="high"
+| eval detection_name="Linux SSH Failed Login Brute Force"
+| table _time host target_user source_ip failed_attempts severity detection_name

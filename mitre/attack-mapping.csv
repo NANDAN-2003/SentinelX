@@ -1,2 +1,4 @@
-﻿detection_id,detection_name,platform,tactic_id,tactic_name,technique_id,technique_name,sub_technique_id,sub_technique_name
+detection_id,detection_name,platform,tactic_id,tactic_name,technique_id,technique_name,sub_technique_id,sub_technique_name
 SENTINELX-WIN-001,Windows Failed Login Brute Force,Windows,TA0006,Credential Access,T1110,Brute Force,T1110.001,Password Guessing
+SENTINELX-WIN-002,Windows PowerShell Encoded Command Execution,Windows,TA0002,Execution,T1059,Command and Scripting Interpreter,T1059.001,PowerShell
+SENTINELX-LIN-001,Linux SSH Failed Login Brute Force,Linux,TA0006,Credential Access,T1110,Brute Force,T1110.001,Password Guessing

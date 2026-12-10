@@ -1,0 +1,6 @@
+index=* (EventCode=1 OR EventCode=4688) (Image="*\\powershell.exe" OR New_Process_Name="*\\powershell.exe") (CommandLine="*-enc*" OR CommandLine="*-EncodedCommand*" OR Process_Command_Line="*-enc*")
+| eval target_user=coalesce(user, Account_Name, "unknown")
+| eval cmd=coalesce(CommandLine, Process_Command_Line, "")
+| eval severity="high"
+| eval detection_name="Windows PowerShell Encoded Command Execution"
+| table _time host target_user Image cmd severity detection_name

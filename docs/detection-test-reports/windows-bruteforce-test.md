@@ -102,5 +102,52 @@ PASS – Positive detection test completed.
 
 The first SentinelX Windows failed-login detection has successfully passed a controlled positive test using Splunk Enterprise.
 
+## 10. Negative Test – False Positive Validation
+
+### Objective
+Verify that fewer than three failed login attempts do not trigger the detection.
+
+### Test Procedure
+1. Generated two controlled failed login attempts.
+2. Confirmed both events reached Splunk.
+3. Executed the rolling five-minute detection query.
+4. Verified that no detection was returned.
+
+### Expected Result
+No alert should be generated for two failed attempts.
+
+### Actual Result
+- Two Event ID 4625 records received.
+- Rolling failure counts were 1 and 2.
+- Detection query returned zero matching results.
+
+### Test Status
+PASS – Negative detection test completed.
+
+## 11. Positive Test – Threshold Validation
+
+### Test Procedure
+1. Generated a third failed login within five minutes.
+2. Executed the detection query.
+3. Verified the rolling failure count reached 3.
+
+### Actual Result
+- Detection returned a matching result.
+- failed_attempts = 3.
+- Severity classification: High.
+
+### Scheduled Alert Validation
+- Scheduled alert: SentinelX - Windows Brute Force Detection
+- A new triggered-alert record was generated after the controlled test.
+
+### Test Status
+PASS – Positive detection and scheduled alert validation completed.
+
+## 12. Test Limitations
+- All failed login attempts originated from the local test environment.
+- Source IP was ::1 (IPv6 loopback).
+- External-source brute-force scenarios have not yet been tested.
+- Production performance and false-positive rates have not been established.
+
 
 
