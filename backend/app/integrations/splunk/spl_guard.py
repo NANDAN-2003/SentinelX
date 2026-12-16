@@ -105,13 +105,17 @@ def build_safe_event_search(
     host: Optional[str] = None,
     user: Optional[str] = None,
     source_ip: Optional[str] = None,
+    source: Optional[str] = None,
+    keyword: Optional[str] = None,
 ) -> str:
     """Construct a safe, parameterized SPL event query without raw user SPL injection."""
     idx = index_name.strip()
-    if not SAFE_INDEX_RE.match(idx):
+    if idx != "*" and not SAFE_INDEX_RE.match(idx):
         raise ValueError(f"Invalid Splunk index name '{index_name}'.")
 
     clauses = [f"search index={idx}"]
+    if source:
+        clauses.append(f"source={escape_spl_literal(source.strip())}")
     if event_code:
         ec = event_code.strip()
         if not re.match(r"^\d{1,6}$", ec):
@@ -120,9 +124,14 @@ def build_safe_event_search(
     if host:
         clauses.append(f"host={escape_spl_literal(host.strip())}")
     if user:
-        clauses.append(f"user={escape_spl_literal(user.strip())}")
+        escaped_user = escape_spl_literal(user.strip())
+        clauses.append(f"(user={escaped_user} OR Account_Name={escaped_user})")
     if source_ip:
-        clauses.append(f"src_ip={escape_spl_literal(source_ip.strip())}")
+        escaped_ip = escape_spl_literal(source_ip.strip())
+        clauses.append(f"(src_ip={escaped_ip} OR Source_Network_Address={escaped_ip})")
+    if keyword and keyword.strip():
+        # Double-quoted literal ensures Splunk searches _raw safely without interpreting pipes
+        clauses.append(escape_spl_literal(keyword.strip()))
 
-    clauses.append("| sort 0 -_time")
+    clauses.append("| sort 200 -_time")
     return " ".join(clauses)

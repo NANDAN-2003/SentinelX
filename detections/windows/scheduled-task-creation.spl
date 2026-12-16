@@ -1,0 +1,6 @@
+index=* ((source="WinEventLog:Security" EventCode=4698) OR ((EventCode=1 OR EventCode=4688) (Image="*\\schtasks.exe" OR New_Process_Name="*\\schtasks.exe") (CommandLine="*/create*" OR Process_Command_Line="*/create*")))
+| eval target_user=coalesce(SubjectUserName, user, Account_Name, "unknown")
+| eval cmd=coalesce(CommandLine, Process_Command_Line, TaskName, "")
+| eval severity="medium"
+| eval detection_name="Windows Suspicious Scheduled Task Creation"
+| table _time host target_user EventCode cmd severity detection_name

@@ -17,6 +17,20 @@ export const ValidationsPage: React.FC = () => {
   const [runningId, setRunningId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [newCase, setNewCase] = useState({
+    test_id: "",
+    detection_id: "SENTINELX-WIN-001",
+    test_type: "positive",
+    scenario_description: "",
+    prerequisite_spl: "",
+    min_prerequisite_events: 1,
+    expected_behavior: "",
+    expected_alert_outcome: "should_trigger",
+    min_matches: 1,
+    earliest_time: "-15m",
+    latest_time: "now",
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -74,6 +88,35 @@ export const ValidationsPage: React.FC = () => {
     }
   };
 
+  const handleCreateCase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      await api.createTestCase({
+        ...newCase,
+        prerequisite_spl: newCase.prerequisite_spl.trim() || null,
+        max_matches: newCase.expected_alert_outcome === "should_not_trigger" ? 0 : null,
+      });
+      setShowCreate(false);
+      setNewCase({
+        test_id: "",
+        detection_id: "SENTINELX-WIN-001",
+        test_type: "positive",
+        scenario_description: "",
+        prerequisite_spl: "",
+        min_prerequisite_events: 1,
+        expected_behavior: "",
+        expected_alert_outcome: "should_trigger",
+        min_matches: 1,
+        earliest_time: "-15m",
+        latest_time: "now",
+      });
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to create test case.");
+    }
+  };
+
   return (
     <div>
       <div className="page-header">
@@ -84,13 +127,135 @@ export const ValidationsPage: React.FC = () => {
           </p>
         </div>
         {canSeed && (
-          <button type="button" className="btn btn-primary" onClick={() => void handleSeed()}>
-            Seed SENTINELX-WIN-001 Tests
-          </button>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" className="btn" onClick={() => setShowCreate((prev) => !prev)}>
+              {showCreate ? "Cancel" : "New Test Case"}
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => void handleSeed()}>
+              Seed Default Tests
+            </button>
+          </div>
         )}
       </div>
 
       {error && <ErrorAlert message={error} />}
+
+      {showCreate && canSeed && (
+        <form className="card" style={{ marginBottom: 16 }} onSubmit={handleCreateCase}>
+          <h2 className="card-title">Create Validation Test Case</h2>
+          <div className="form-grid">
+            <div>
+              <label className="field-label" htmlFor="tc-id">Test ID</label>
+              <input
+                id="tc-id"
+                className="input mono"
+                placeholder="TEST-WIN-001-CUSTOM"
+                value={newCase.test_id}
+                onChange={(e) => setNewCase({ ...newCase, test_id: e.target.value.toUpperCase() })}
+                required
+              />
+            </div>
+            <div>
+              <label className="field-label" htmlFor="tc-det">Detection ID</label>
+              <input
+                id="tc-det"
+                className="input mono"
+                value={newCase.detection_id}
+                onChange={(e) => setNewCase({ ...newCase, detection_id: e.target.value.toUpperCase() })}
+                required
+              />
+            </div>
+            <div>
+              <label className="field-label" htmlFor="tc-type">Test Type</label>
+              <select
+                id="tc-type"
+                className="select"
+                value={newCase.test_type}
+                onChange={(e) => setNewCase({ ...newCase, test_type: e.target.value })}
+              >
+                <option value="positive">positive</option>
+                <option value="negative">negative</option>
+                <option value="threshold">threshold</option>
+                <option value="boundary">boundary</option>
+                <option value="regression">regression</option>
+              </select>
+            </div>
+            <div>
+              <label className="field-label" htmlFor="tc-outcome">Expected Alert Outcome</label>
+              <select
+                id="tc-outcome"
+                className="select"
+                value={newCase.expected_alert_outcome}
+                onChange={(e) =>
+                  setNewCase({
+                    ...newCase,
+                    expected_alert_outcome: e.target.value,
+                    min_matches: e.target.value === "should_not_trigger" ? 0 : 1,
+                  })
+                }
+              >
+                <option value="should_trigger">should_trigger</option>
+                <option value="should_not_trigger">should_not_trigger</option>
+              </select>
+            </div>
+            <div>
+              <label className="field-label" htmlFor="tc-earliest">Earliest Time</label>
+              <input
+                id="tc-earliest"
+                className="input mono"
+                value={newCase.earliest_time}
+                onChange={(e) => setNewCase({ ...newCase, earliest_time: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="field-label" htmlFor="tc-min-prereq">Min Prerequisite Events</label>
+              <input
+                id="tc-min-prereq"
+                type="number"
+                min={0}
+                className="input"
+                value={newCase.min_prerequisite_events}
+                onChange={(e) =>
+                  setNewCase({ ...newCase, min_prerequisite_events: Number(e.target.value) })
+                }
+              />
+            </div>
+          </div>
+          <div style={{ marginBottom: 10 }}>
+            <label className="field-label" htmlFor="tc-scenario">Scenario Description</label>
+            <input
+              id="tc-scenario"
+              className="input"
+              value={newCase.scenario_description}
+              onChange={(e) => setNewCase({ ...newCase, scenario_description: e.target.value })}
+              required
+            />
+          </div>
+          <div style={{ marginBottom: 10 }}>
+            <label className="field-label" htmlFor="tc-expected">Expected Behavior</label>
+            <input
+              id="tc-expected"
+              className="input"
+              value={newCase.expected_behavior}
+              onChange={(e) => setNewCase({ ...newCase, expected_behavior: e.target.value })}
+              required
+            />
+          </div>
+          <div style={{ marginBottom: 12 }}>
+            <label className="field-label" htmlFor="tc-prereq-spl">Prerequisite SPL (Optional)</label>
+            <input
+              id="tc-prereq-spl"
+              className="input mono"
+              placeholder='index=* source="WinEventLog:Security" EventCode=4625 | stats count'
+              value={newCase.prerequisite_spl}
+              onChange={(e) => setNewCase({ ...newCase, prerequisite_spl: e.target.value })}
+            />
+          </div>
+          <button type="submit" className="btn btn-primary">
+            Save Test Case
+          </button>
+        </form>
+      )}
       {loading && <LoadingState message="Loading validation engine..." />}
 
       {!loading && summary && (

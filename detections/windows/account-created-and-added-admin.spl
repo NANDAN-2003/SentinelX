@@ -1,0 +1,6 @@
+index=* source="WinEventLog:Security" (EventCode=4720 OR EventCode=4732 OR EventCode=4728)
+| eval target_user=coalesce(TargetUserName, SamAccountName, user, "unknown")
+| eval actor_user=coalesce(SubjectUserName, src_user, "unknown")
+| eval severity="high"
+| eval detection_name="Windows Local Account Created or Privileged Group Modification"
+| table _time host actor_user target_user EventCode Group_Name severity detection_name

@@ -6,7 +6,7 @@ from __future__ import annotations
 class SplunkError(Exception):
     """Base error for Splunk REST integration."""
 
-    error_code: str = "splunk_error"
+    error_code: str = "error"
 
 
 class SplunkConfigError(SplunkError):

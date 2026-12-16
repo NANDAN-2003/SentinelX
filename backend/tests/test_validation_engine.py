@@ -16,6 +16,7 @@ from tests.conftest import auth_headers
 
 def _splunk_settings() -> Settings:
     return Settings(
+        _env_file=None,  # type: ignore[call-arg]
         app_env="testing",
         jwt_secret_key="pytest-secret-key-with-sufficient-entropy-0987654321",
         splunk_base_url="https://splunk.lab.local:8089",
@@ -101,7 +102,7 @@ def test_validation_outcomes_pass_fail_unavailable_unreachable_and_error(
 
     seed = client.post("/api/v1/validations/seed-defaults", headers=eng_headers)
     assert seed.status_code == 200
-    assert seed.json()["created"] == 3
+    assert seed.json()["created"] == 12
 
     # 1. Positive PASS with latency calculation
     recent_ts = (datetime.now(timezone.utc) - timedelta(seconds=5)).isoformat()
@@ -134,6 +135,7 @@ def test_validation_outcomes_pass_fail_unavailable_unreachable_and_error(
     assert pos_body["observed_alert_outcome"] == "triggered"
     assert pos_body["detection_latency_seconds"] is not None
     assert pos_body["detection_latency_seconds"] >= 0.0
+    assert pos_body["evidence"].get("inline_earliest_detected") == "-5m"
 
     # 2. Positive FAIL (telemetry exists, search succeeds, but detection returns 0 results)
     _set_mock(
@@ -207,7 +209,7 @@ def test_validation_outcomes_pass_fail_unavailable_unreachable_and_error(
     summary = client.get("/api/v1/validations/summary", headers=viewer_headers)
     assert summary.status_code == 200
     s_body = summary.json()
-    assert s_body["total_test_cases"] == 3
+    assert s_body["total_test_cases"] == 12
     assert s_body["total_runs"] == 7
     assert s_body["pass_count"] == 2
     assert s_body["fail_count"] == 2

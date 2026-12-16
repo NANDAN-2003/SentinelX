@@ -64,6 +64,14 @@ textarea:focus-visible {
   font-size: 12.5px;
 }
 
+.search-highlight {
+  background: rgba(250, 204, 21, 0.28);
+  color: #fef08a;
+  padding: 0 2px;
+  border-radius: 3px;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+}
+
 .app-shell {
   display: flex;
   min-height: 100vh;

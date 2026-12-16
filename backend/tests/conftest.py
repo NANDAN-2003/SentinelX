@@ -29,6 +29,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 def test_settings(tmp_path: Path) -> Settings:
     db_file = tmp_path / "test_sentinelx.db"
     return Settings(
+        _env_file=None,  # type: ignore[call-arg]
         app_env="testing",
         database_url=f"sqlite:///{db_file.as_posix()}",
         jwt_secret_key="pytest-secret-key-with-sufficient-entropy-0987654321",

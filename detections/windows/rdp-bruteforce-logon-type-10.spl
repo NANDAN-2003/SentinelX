@@ -1,0 +1,9 @@
+index=* source="WinEventLog:Security" EventCode=4625 (Logon_Type=10 OR LogonType=10)
+| eval target_user=lower(coalesce(user, TargetUserName, Account_Name, "unknown"))
+| eval source_ip=coalesce(src_ip, IpAddress, Source_Network_Address, "unknown")
+| sort 0 _time
+| streamstats time_window=10m count as failed_attempts by host target_user source_ip
+| where failed_attempts >= 5
+| eval severity="high"
+| eval detection_name="Windows RDP Remote Interactive Failed Login Burst"
+| table _time host target_user source_ip failed_attempts severity detection_name

@@ -57,7 +57,16 @@ def test_build_safe_event_search_escapes_and_validates_inputs() -> None:
     )
     assert query.startswith("search index=wineventlog EventCode=4625")
     assert 'host="WIN-\\"LAB\\""' in query
-    assert 'user="alice"' in query
+    assert '(user="alice" OR Account_Name="alice")' in query
+
+    wildcard = build_safe_event_search(
+        index_name="*", source="WinEventLog:Security", keyword="SentinelX_Test | delete"
+    )
+    assert wildcard.startswith('search index=* source="WinEventLog:Security"')
+    assert '"SentinelX_Test | delete"' in wildcard
+
+    with pytest.raises(ValueError):
+        build_safe_event_search(index_name="* | delete")
 
     with pytest.raises(ValueError):
         build_safe_event_search(index_name="main | delete")

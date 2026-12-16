@@ -31,13 +31,24 @@ class SplunkHecClient:
         self.settings = settings
         self.transport = transport
 
-    def _resolve_verify_option(self) -> Union[bool, str]:
+    def _resolve_verify_option(self) -> Union[bool, ssl.SSLContext]:
         ca_bundle = (self.settings.splunk_hec_ca_bundle or "").strip()
         if ca_bundle:
             ca_path = Path(ca_bundle)
-            if not ca_path.exists():
+            try:
+                exists = ca_path.is_file()
+            except OSError as exc:
+                raise SplunkConfigError(
+                    f"Cannot access configured SPLUNK_HEC_CA_BUNDLE: {exc}"
+                ) from exc
+            if not exists:
                 raise SplunkConfigError("Configured SPLUNK_HEC_CA_BUNDLE file does not exist.")
-            return str(ca_path)
+            try:
+                return ssl.create_default_context(cafile=str(ca_path))
+            except (ssl.SSLError, OSError, ValueError) as exc:
+                raise SplunkTLSError(
+                    f"Failed to load SPLUNK_HEC_CA_BUNDLE certificate: {exc}"
+                ) from exc
         return self.settings.splunk_hec_verify_tls
 
     def send_synthetic_events(

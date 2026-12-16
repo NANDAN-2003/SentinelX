@@ -142,6 +142,7 @@ def test_dashboard_real_metrics_and_demo_separation(
     # Mock unreachable Splunk so dashboard still succeeds cleanly with real DB counts
     mock_splunk = SplunkClient(
         settings=Settings(
+            _env_file=None,  # type: ignore[call-arg]
             app_env="testing",
             jwt_secret_key="pytest-secret-key-with-sufficient-entropy-0987654321",
             splunk_base_url="https://splunk.lab.local:8089",

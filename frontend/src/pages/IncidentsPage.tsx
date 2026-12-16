@@ -33,6 +33,19 @@ export const IncidentsPage: React.FC = () => {
   const [newIp, setNewIp] = useState("");
 
   const [noteText, setNoteText] = useState("");
+  const [evTitle, setEvTitle] = useState("");
+  const [evType, setEvType] = useState("log_excerpt");
+  const [evRef, setEvRef] = useState("");
+  const [evSim, setEvSim] = useState(false);
+
+  const [evtSource, setEvtSource] = useState("WinEventLog:Security");
+  const [evtProcess, setEvtProcess] = useState("");
+  const [evtDetectionId, setEvtDetectionId] = useState("");
+  const [evtTelemetryTs, setEvtTelemetryTs] = useState("");
+
+  const [linkDetectionId, setLinkDetectionId] = useState("");
+  const [linkTestRunId, setLinkTestRunId] = useState("");
+
   const [respActionType, setRespActionType] = useState("simulated_account_lock");
   const [respTarget, setRespTarget] = useState("");
   const [respReason, setRespReason] = useState("");
@@ -125,6 +138,63 @@ export const IncidentsPage: React.FC = () => {
       await loadDetail(selected.incident_id);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to add note.");
+    }
+  };
+
+  const handleAddEvidence = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || !evTitle.trim() || !evRef.trim()) return;
+    setError(null);
+    try {
+      await api.addIncidentEvidence(selected.incident_id, {
+        title: evTitle.trim(),
+        evidence_type: evType,
+        reference_value: evRef.trim(),
+        is_simulated: evSim,
+      });
+      setEvTitle("");
+      setEvRef("");
+      setEvSim(false);
+      await loadDetail(selected.incident_id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to attach evidence.");
+    }
+  };
+
+  const handleAttachEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || !evtSource.trim()) return;
+    setError(null);
+    try {
+      await api.attachIncidentEvent(selected.incident_id, {
+        event_source: evtSource.trim(),
+        process: evtProcess.trim(),
+        detection_id: evtDetectionId.trim() || null,
+        telemetry_timestamp: evtTelemetryTs.trim() || null,
+      });
+      setEvtProcess("");
+      setEvtDetectionId("");
+      setEvtTelemetryTs("");
+      await loadDetail(selected.incident_id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to attach event.");
+    }
+  };
+
+  const handleAddLinks = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected) return;
+    setError(null);
+    try {
+      await api.updateIncidentLinks(selected.incident_id, {
+        detection_ids: linkDetectionId.trim() ? [linkDetectionId.trim().toUpperCase()] : [],
+        test_run_ids: linkTestRunId.trim() ? [linkTestRunId.trim().toUpperCase()] : [],
+      });
+      setLinkDetectionId("");
+      setLinkTestRunId("");
+      await loadDetail(selected.incident_id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to link detection/test run.");
     }
   };
 
@@ -395,6 +465,134 @@ export const IncidentsPage: React.FC = () => {
                 </button>
               </div>
             </form>
+          )}
+
+          <div className="grid-2" style={{ marginBottom: 18 }}>
+            <div>
+              <h3 className="card-title">Linked Detections, Test Runs & MITRE</h3>
+              <div style={{ fontSize: 13, marginBottom: 8 }}>
+                <div><strong>Detections:</strong> <span className="mono">{selected.linked_detection_ids.join(", ") || "None"}</span></div>
+                <div><strong>Test Runs:</strong> <span className="mono">{selected.linked_test_run_ids.join(", ") || "None"}</span></div>
+                <div><strong>MITRE:</strong> <span className="mono">{selected.mitre_mappings.join(", ") || "None"}</span></div>
+              </div>
+              {canMutate && (
+                <form onSubmit={handleAddLinks} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <input
+                    className="input mono"
+                    style={{ flex: 1, minWidth: 140 }}
+                    placeholder="SENTINELX-WIN-001"
+                    value={linkDetectionId}
+                    onChange={(e) => setLinkDetectionId(e.target.value)}
+                  />
+                  <input
+                    className="input mono"
+                    style={{ flex: 1, minWidth: 140 }}
+                    placeholder="RUN-..."
+                    value={linkTestRunId}
+                    onChange={(e) => setLinkTestRunId(e.target.value)}
+                  />
+                  <button type="submit" className="btn">Link</button>
+                </form>
+              )}
+            </div>
+
+            <div>
+              <h3 className="card-title">Attach Telemetry Event</h3>
+              {canMutate && (
+                <form onSubmit={handleAttachEvent} className="form-grid" style={{ marginBottom: 0 }}>
+                  <input
+                    className="input mono"
+                    placeholder="Source (e.g. WinEventLog:Security)"
+                    value={evtSource}
+                    onChange={(e) => setEvtSource(e.target.value)}
+                    required
+                  />
+                  <input
+                    className="input mono"
+                    placeholder="Process (optional)"
+                    value={evtProcess}
+                    onChange={(e) => setEvtProcess(e.target.value)}
+                  />
+                  <input
+                    className="input mono"
+                    placeholder="Detection ID (optional)"
+                    value={evtDetectionId}
+                    onChange={(e) => setEvtDetectionId(e.target.value)}
+                  />
+                  <input
+                    className="input mono"
+                    placeholder="Telemetry ISO timestamp (optional)"
+                    value={evtTelemetryTs}
+                    onChange={(e) => setEvtTelemetryTs(e.target.value)}
+                  />
+                  <button type="submit" className="btn">Attach Event</button>
+                </form>
+              )}
+            </div>
+          </div>
+
+          <h3 className="card-title">Attached Evidence ({selected.evidence_items.length})</h3>
+          {canMutate && (
+            <form onSubmit={handleAddEvidence} className="form-grid" style={{ marginBottom: 12 }}>
+              <input
+                className="input"
+                placeholder="Evidence title"
+                value={evTitle}
+                onChange={(e) => setEvTitle(e.target.value)}
+                required
+              />
+              <select
+                className="select"
+                aria-label="Evidence type"
+                value={evType}
+                onChange={(e) => setEvType(e.target.value)}
+              >
+                <option value="log_excerpt">log_excerpt</option>
+                <option value="splunk_sid">splunk_sid</option>
+                <option value="splunk_event">splunk_event</option>
+                <option value="hash">hash</option>
+                <option value="validation_run">validation_run</option>
+                <option value="artifact_ref">artifact_ref</option>
+              </select>
+              <input
+                className="input mono"
+                placeholder="Reference value / log snippet / SID"
+                value={evRef}
+                onChange={(e) => setEvRef(e.target.value)}
+                required
+              />
+              <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <input type="checkbox" checked={evSim} onChange={(e) => setEvSim(e.target.checked)} />
+                <span>Simulated evidence</span>
+              </label>
+              <button type="submit" className="btn">Attach Evidence</button>
+            </form>
+          )}
+          {selected.evidence_items.length > 0 && (
+            <div className="table-wrap" style={{ marginBottom: 16 }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Title</th>
+                    <th>Type</th>
+                    <th>Reference</th>
+                    <th>Source Tag</th>
+                    <th>Added By</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {selected.evidence_items.map((ev) => (
+                    <tr key={ev.id}>
+                      <td>{ev.title}</td>
+                      <td className="mono">{ev.evidence_type}</td>
+                      <td className="mono">{ev.reference_value}</td>
+                      <td><StatusBadge value={ev.is_simulated ? "SIMULATED" : "REAL"} /></td>
+                      <td>{ev.added_by}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
 
           <h3 className="card-title">Approval-Gated Response Simulator (Simulation Only)</h3>

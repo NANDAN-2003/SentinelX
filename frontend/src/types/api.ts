@@ -87,6 +87,12 @@ export interface SplunkSearchExecution {
   results: Record<string, unknown>[];
 }
 
+export interface SplunkIndexInfo {
+  name: string;
+  total_event_count: number;
+  disabled: boolean;
+}
+
 export interface TestCase {
   id: number;
   test_id: string;

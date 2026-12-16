@@ -22,6 +22,7 @@ def _splunk_settings(
     base_url: str = "https://splunk.lab.local:8089",
 ) -> Settings:
     return Settings(
+        _env_file=None,  # type: ignore[call-arg]
         app_env="testing",
         jwt_secret_key="pytest-secret-key-with-sufficient-entropy-0987654321",
         splunk_base_url=base_url,
@@ -45,6 +46,7 @@ def _override_splunk(
 
 def test_tls_verified_by_default_and_url_sanitized() -> None:
     default_cfg = Settings(
+        _env_file=None,  # type: ignore[call-arg]
         app_env="testing",
         jwt_secret_key="pytest-secret-key-with-sufficient-entropy-0987654321",
     )
@@ -304,3 +306,112 @@ def test_run_detection_handles_malformed_search_and_alerts(
         headers=analyst_headers,
     )
     assert bad_events.status_code == 400
+
+
+def test_splunk_health_handles_non_json_html_and_invalid_ca_bundle(
+    client: TestClient, seeded_users: Dict[str, str], tmp_path: object
+) -> None:
+    from pathlib import Path
+
+    headers = auth_headers(client, "analyst_user", seeded_users["analyst"])
+
+    # 1. HTML response (e.g., accidentally pointing SPLUNK_BASE_URL at Splunk Web :8000)
+    _override_splunk(
+        client,
+        lambda _req: httpx.Response(200, text="<html><body>Splunk Login</body></html>"),
+        _splunk_settings(),
+    )
+    html_resp = client.get("/api/v1/splunk/health", headers=headers)
+    assert html_resp.status_code == 200
+    assert html_resp.json()["status"] == "error"
+    assert ":8089" in html_resp.json()["message"]
+
+    # 2. Invalid/corrupt CA bundle file raises SplunkTLSError instead of unhandled 500
+    from app.integrations.splunk.exceptions import SplunkTLSError
+
+    bad_ca = Path(str(tmp_path)) / "bad_ca.pem"
+    bad_ca.write_text("not a valid certificate", encoding="utf-8")
+    bad_cfg = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        app_env="testing",
+        jwt_secret_key="pytest-secret-key-with-sufficient-entropy-0987654321",
+        splunk_base_url="https://splunk.lab.local:8089",
+        splunk_token="tok",
+        splunk_verify_tls=True,
+        splunk_ca_bundle=str(bad_ca),
+    )
+    with pytest.raises(SplunkTLSError):
+        SplunkClient(bad_cfg)._build_client()
+
+    # 3. Missing CA bundle returns clean misconfigured status on /health
+    missing_cfg = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        app_env="testing",
+        jwt_secret_key="pytest-secret-key-with-sufficient-entropy-0987654321",
+        splunk_base_url="https://splunk.lab.local:8089",
+        splunk_token="tok",
+        splunk_verify_tls=True,
+        splunk_ca_bundle=str(Path(str(tmp_path)) / "missing.pem"),
+    )
+    _override_splunk(client, lambda _req: httpx.Response(200), missing_cfg)
+    ca_resp = client.get("/api/v1/splunk/health", headers=headers)
+    assert ca_resp.status_code == 200
+    assert ca_resp.json()["status"] == "misconfigured"
+
+
+def test_list_splunk_indexes_filters_internal_indexes(
+    client: TestClient, seeded_users: Dict[str, str]
+) -> None:
+    analyst_headers = auth_headers(client, "analyst_user", seeded_users["analyst"])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/services/data/indexes":
+            return httpx.Response(
+                200,
+                json={
+                    "entry": [
+                        {"name": "_internal", "content": {"totalEventCount": 5000}},
+                        {"name": "main", "content": {"totalEventCount": 12}},
+                        {"name": "wineventlog", "content": {"totalEventCount": 340}},
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    _override_splunk(client, handler, _splunk_settings())
+    resp = client.get("/api/v1/splunk/indexes", headers=analyst_headers)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["count"] == 2
+    assert [idx["name"] for idx in body["indexes"]] == ["wineventlog", "main"]
+
+
+def test_events_keyword_search_quotes_query_safely(
+    client: TestClient, seeded_users: Dict[str, str]
+) -> None:
+    analyst_headers = auth_headers(client, "analyst_user", seeded_users["analyst"])
+    captured_search = {"spl": ""}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/services/search/jobs" and request.method == "POST":
+            captured_search["spl"] = request.content.decode("utf-8")
+            return httpx.Response(201, json={"sid": "sid-kw-1"})
+        if request.url.path == "/services/search/jobs/sid-kw-1":
+            return httpx.Response(
+                200, json={"entry": [{"content": {"isDone": True, "resultCount": 1}}]}
+            )
+        if request.url.path == "/services/search/jobs/sid-kw-1/results":
+            return httpx.Response(
+                200, json={"results": [{"host": "DESKTOP-01LOC5F", "EventCode": "4625"}]}
+            )
+        return httpx.Response(404)
+
+    _override_splunk(client, handler, _splunk_settings())
+    resp = client.get(
+        "/api/v1/splunk/events",
+        params={"index": "*", "q": "SentinelX_Test"},
+        headers=analyst_headers,
+    )
+    assert resp.status_code == 200
+    assert resp.json()["result_count"] == 1
+    assert "SentinelX_Test" in captured_search["spl"]

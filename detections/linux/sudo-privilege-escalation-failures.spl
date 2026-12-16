@@ -1,0 +1,12 @@
+index=* (sourcetype=linux_secure OR source="/var/log/auth.log") (process=sudo OR "sudo:") ("authentication failure" OR "incorrect password attempts")
+| rex field=_raw "user=(?<parsed_user>\S+)"
+| rex field=_raw "sudo:\s+(?<parsed_actor>\S+)\s+:"
+| rex field=_raw "(?<reported_attempts>\d+)\s+incorrect password attempts"
+| eval target_user=lower(coalesce(user, parsed_user, parsed_actor, "unknown"))
+| eval attempt_weight=if(isnotnull(reported_attempts) AND reported_attempts!="", tonumber(reported_attempts), 1)
+| sort 0 _time
+| streamstats time_window=5m sum(attempt_weight) as failed_attempts by host target_user
+| where failed_attempts >= 3
+| eval severity="high"
+| eval detection_name="Linux Repeated Sudo Authentication Failures"
+| table _time host target_user failed_attempts severity detection_name

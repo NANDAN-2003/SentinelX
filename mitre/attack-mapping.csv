@@ -2,3 +2,8 @@ detection_id,detection_name,platform,tactic_id,tactic_name,technique_id,techniqu
 SENTINELX-WIN-001,Windows Failed Login Brute Force,Windows,TA0006,Credential Access,T1110,Brute Force,T1110.001,Password Guessing
 SENTINELX-WIN-002,Windows PowerShell Encoded Command Execution,Windows,TA0002,Execution,T1059,Command and Scripting Interpreter,T1059.001,PowerShell
 SENTINELX-LIN-001,Linux SSH Failed Login Brute Force,Linux,TA0006,Credential Access,T1110,Brute Force,T1110.001,Password Guessing
+SENTINELX-WIN-003,Windows Local Account Created or Privileged Group Modification,Windows,TA0003,Persistence,T1136,Create Account,T1136.001,Local Account
+SENTINELX-WIN-004,Windows Security or System Event Log Cleared,Windows,TA0005,Defense Evasion,T1070,Indicator Removal,T1070.001,Clear Windows Event Logs
+SENTINELX-WIN-005,Windows Suspicious Scheduled Task Creation,Windows,TA0003,Persistence,T1053,Scheduled Task/Job,T1053.005,Scheduled Task
+SENTINELX-WIN-006,Windows RDP Remote Interactive Failed Login Burst,Windows,TA0006,Credential Access,T1110,Brute Force,T1110.001,Password Guessing
+SENTINELX-LIN-002,Linux Repeated Sudo Authentication Failures,Linux,TA0004,Privilege Escalation,T1548,Abuse Elevation Control Mechanism,T1548.003,Sudo and Sudo Caching

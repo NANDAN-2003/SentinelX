@@ -2,9 +2,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
+import { HighlightText } from "../components/HighlightText";
 import { StatusBadge } from "../components/StatusBadge";
 import { AuthProvider } from "../context/AuthContext";
 import { DashboardPage } from "../pages/DashboardPage";
+import { formatSplunkEvent } from "../utils/splunkEventFormatter";
 
 describe("SentinelX Frontend", () => {
   beforeEach(() => {
@@ -129,7 +131,13 @@ describe("SentinelX Frontend", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<DashboardPage />);
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <DashboardPage />
+        </AuthProvider>
+      </MemoryRouter>
+    );
 
     expect(await screen.findByText("No Incidents Recorded")).toBeInTheDocument();
     expect(screen.queryByText(/DEMO MODE ACTIVE/i)).not.toBeInTheDocument();
@@ -139,5 +147,40 @@ describe("SentinelX Frontend", () => {
     await waitFor(() => {
       expect(screen.getByText(/DEMO MODE ACTIVE:/i)).toBeInTheDocument();
     });
+  });
+
+  it("formats raw Windows Event 4625 into a human-readable summary", () => {
+    const formatted = formatSplunkEvent({
+      _time: "2026-12-15T05:30:00Z",
+      host: "DESKTOP-01LOC5F",
+      EventCode: "4625",
+      TargetUserName: "SentinelX_Test",
+      Source_Network_Address: "::1",
+      Logon_Type: "2",
+      _raw: "12/15/2026\nLogName=Security\nAn account failed to log on.\nFailure Reason: Unknown user name or bad password.",
+    });
+
+    expect(formatted.title).toBe("Failed Windows Logon Attempt (Event 4625)");
+    expect(formatted.headline).toBe("An account failed to log on.");
+    expect(formatted.details).toEqual(
+      expect.arrayContaining([
+        { label: "Account", value: "SentinelX_Test" },
+        { label: "Source IP", value: "::1" },
+        { label: "Logon Type", value: "2 (Interactive (Console))" },
+        { label: "Reason", value: "Unknown user name or bad password." },
+      ])
+    );
+  });
+
+  it("highlights typed keywords safely inside log text", () => {
+    render(
+      <HighlightText
+        text="Failed logon for SentinelX_Test (ip=10.0.0.1)"
+        query="sentinelx_test"
+      />
+    );
+    const mark = screen.getByText("SentinelX_Test");
+    expect(mark.tagName).toBe("MARK");
+    expect(mark).toHaveClass("search-highlight");
   });
 });

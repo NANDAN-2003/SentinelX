@@ -7,12 +7,14 @@ import type {
   DetectionVersion,
   Incident,
   IncidentDetail,
+  IncidentEvent,
   MitreCoverage,
   ResponseSimulation,
   SimulationRun,
   SimulationScenario,
   SplunkFiredAlert,
   SplunkHealth,
+  SplunkIndexInfo,
   SplunkSearchExecution,
   TestCase,
   TestRun,
@@ -96,6 +98,16 @@ export const api = {
     request<Detection[]>(`/api/v1/detections${params ? `?${params.toString()}` : ""}`),
   createDetection: (payload: Record<string, unknown>) =>
     request<Detection>("/api/v1/detections", { method: "POST", body: JSON.stringify(payload) }),
+  updateDetection: (id: string, payload: Record<string, unknown>) =>
+    request<Detection>(`/api/v1/detections/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  importDetection: (format: "json" | "yaml", content: string, overwrite = false) =>
+    request<Detection>("/api/v1/detections/import", {
+      method: "POST",
+      body: JSON.stringify({ format, content, overwrite }),
+    }),
   syncRepo: () =>
     request<{ detections_imported: number; detections_skipped: number; mitre_rows_synced: number }>(
       "/api/v1/detections/sync-repo",
@@ -122,6 +134,11 @@ export const api = {
     }),
 
   listTestCases: () => request<TestCase[]>("/api/v1/validations/cases"),
+  createTestCase: (payload: Record<string, unknown>) =>
+    request<TestCase>("/api/v1/validations/cases", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   seedValidationDefaults: () =>
     request<{ created: number; skipped: number }>("/api/v1/validations/seed-defaults", {
       method: "POST",
@@ -152,6 +169,21 @@ export const api = {
   getIncident: (id: string) => request<IncidentDetail>(`/api/v1/incidents/${encodeURIComponent(id)}`),
   createIncident: (payload: Record<string, unknown>) =>
     request<IncidentDetail>("/api/v1/incidents", { method: "POST", body: JSON.stringify(payload) }),
+  createIncidentFromSplunkAlert: (payload: Record<string, unknown>) =>
+    request<IncidentDetail>("/api/v1/incidents/from-splunk-alert", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  attachIncidentEvent: (id: string, payload: Record<string, unknown>) =>
+    request<IncidentEvent>(`/api/v1/incidents/${encodeURIComponent(id)}/events`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateIncidentLinks: (id: string, payload: Record<string, unknown>) =>
+    request<IncidentDetail>(`/api/v1/incidents/${encodeURIComponent(id)}/links`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
   updateIncidentStatus: (id: string, status: string, decisionNote?: string) =>
     request<IncidentDetail>(`/api/v1/incidents/${encodeURIComponent(id)}/status`, {
       method: "PATCH",
@@ -211,6 +243,8 @@ export const api = {
   splunkAlerts: () => request<{ count: number; alerts: SplunkFiredAlert[] }>("/api/v1/splunk/alerts"),
   splunkEvents: (params: URLSearchParams) =>
     request<SplunkSearchExecution>(`/api/v1/splunk/events?${params.toString()}`),
+  splunkIndexes: () =>
+    request<{ count: number; indexes: SplunkIndexInfo[] }>("/api/v1/splunk/indexes"),
 
   listAuditLogs: () => request<AuditLog[]>("/api/v1/audit-logs?limit=100"),
 };

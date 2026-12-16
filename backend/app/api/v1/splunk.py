@@ -16,6 +16,7 @@ from app.schemas.splunk import (
     SplunkAlertsListResponse,
     SplunkDetectionRunRequest,
     SplunkHealthResponse,
+    SplunkIndexesResponse,
     SplunkSearchExecutionResponse,
 )
 from app.services.splunk_service import SplunkService
@@ -62,6 +63,8 @@ def run_detection_in_splunk(
 @router.get("/events", response_model=SplunkSearchExecutionResponse)
 def retrieve_security_events(
     index: Optional[str] = Query(default=None, max_length=64),
+    source: Optional[str] = Query(default=None, max_length=128),
+    q: Optional[str] = Query(default=None, max_length=128),
     event_code: Optional[str] = Query(default=None, max_length=10),
     host: Optional[str] = Query(default=None, max_length=128),
     user: Optional[str] = Query(default=None, max_length=128),
@@ -77,6 +80,8 @@ def retrieve_security_events(
     """Retrieve security events from Splunk using safe parameterized filters."""
     return SplunkService(db, settings, client).search_security_events(
         index_name=index,
+        source=source,
+        keyword=q,
         event_code=event_code,
         host=host,
         user=user,
@@ -87,6 +92,18 @@ def retrieve_security_events(
         actor_username=current_user.username,
         actor_role=current_user.role,
     )
+
+
+@router.get("/indexes", response_model=SplunkIndexesResponse)
+def list_splunk_indexes(
+    include_internal: bool = Query(default=False),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    client: SplunkClient = Depends(get_splunk_client),
+    _user: User = Depends(require_roles(*ANALYST_ROLES)),
+) -> SplunkIndexesResponse:
+    """List available Splunk indexes and event counts."""
+    return SplunkService(db, settings, client).list_indexes(include_internal=include_internal)
 
 
 @router.get("/alerts", response_model=SplunkAlertsListResponse)

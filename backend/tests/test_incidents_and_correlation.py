@@ -230,3 +230,18 @@ def test_explainable_correlation_rejects_ip_only_by_default(
     assert grp["confidence"] == "medium"
     assert len(grp["incident_ids"]) == 2
     assert "host, user" in grp["explanation"]
+
+    # Re-running correlation with identical parameters deduplicates groups
+    corr_again = client.post(
+        "/api/v1/correlations/run",
+        json={
+            "fields": ["host", "user", "source_ip"],
+            "time_window_minutes": 60,
+            "min_shared_fields": 2,
+        },
+        headers=analyst_headers,
+    )
+    assert corr_again.status_code == 200
+    assert corr_again.json()[0]["correlation_id"] == grp["correlation_id"]
+    all_groups = client.get("/api/v1/correlations", headers=analyst_headers).json()
+    assert len(all_groups) == 1

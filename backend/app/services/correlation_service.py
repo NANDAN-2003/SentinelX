@@ -124,8 +124,18 @@ class CorrelationService:
                 pair_matches.append((inc_a.incident_id, inc_b.incident_id, shared))
 
         # Connected components of correlated incidents
+        existing_groups = self.repo.list_correlation_groups(limit=500)
+        existing_keys = {
+            (
+                tuple(sorted(json.loads(g.incident_ids_json or "[]"))),
+                tuple(sorted(json.loads(g.matched_fields_json or "[]"))),
+                g.time_window_minutes,
+            ): g
+            for g in existing_groups
+        }
+
         visited: Set[str] = set()
-        created_groups: List[CorrelationGroup] = []
+        result_groups: List[CorrelationGroup] = []
 
         for inc in incidents:
             start_id = inc.incident_id
@@ -153,6 +163,11 @@ class CorrelationService:
                         matched_entities[field].update(vals)
 
             matched_fields = sorted(matched_entities.keys())
+            dedup_key = (tuple(component), tuple(matched_fields), request.time_window_minutes)
+            if dedup_key in existing_keys:
+                result_groups.append(existing_keys[dedup_key])
+                continue
+
             entities_out = {k: sorted(v) for k, v in sorted(matched_entities.items())}
 
             rules_applied = [
@@ -199,7 +214,9 @@ class CorrelationService:
                 explanation=explanation,
                 created_by=actor_username,
             )
-            created_groups.append(self.repo.create_correlation_group(group))
+            saved_group = self.repo.create_correlation_group(group)
+            existing_keys[dedup_key] = saved_group
+            result_groups.append(saved_group)
 
         self.audit.record(
             actor_username=actor_username,
@@ -208,9 +225,9 @@ class CorrelationService:
             resource_type="correlation_group",
             resource_id="batch",
             details={
-                "groups_created": len(created_groups),
+                "groups_returned": len(result_groups),
                 "time_window_minutes": request.time_window_minutes,
                 "min_shared_fields": request.min_shared_fields,
             },
         )
-        return created_groups
+        return result_groups

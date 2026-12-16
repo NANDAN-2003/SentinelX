@@ -1,14 +1,20 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { EmptyState, ErrorAlert, LoadingState } from "../components/StateViews";
 import { StatusBadge } from "../components/StatusBadge";
-import type { DashboardSummary } from "../types/api";
+import { useAuth } from "../context/AuthContext";
+import type { DashboardSummary, SplunkFiredAlert } from "../types/api";
 
 export const DashboardPage: React.FC = () => {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const canCreateIncident = user?.role !== "viewer";
   const [data, setData] = useState<DashboardSummary | null>(null);
   const [demoMode, setDemoMode] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [alertMsg, setAlertMsg] = useState<string | null>(null);
 
   const load = useCallback(async (useDemo: boolean) => {
     setLoading(true);
@@ -26,6 +32,22 @@ export const DashboardPage: React.FC = () => {
   useEffect(() => {
     void load(demoMode);
   }, [demoMode, load]);
+
+  const handleCreateFromAlert = async (alert: SplunkFiredAlert) => {
+    setError(null);
+    setAlertMsg(null);
+    try {
+      const created = await api.createIncidentFromSplunkAlert({
+        alert_name: alert.savedsearch_name ?? alert.alert_name,
+        severity: "high",
+        splunk_sid: alert.sid ?? undefined,
+      });
+      setAlertMsg(`Created incident ${created.incident_id} from Splunk alert.`);
+      await load(demoMode);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to create incident from alert.");
+    }
+  };
 
   return (
     <div>
@@ -54,6 +76,15 @@ export const DashboardPage: React.FC = () => {
         <div className="alert alert-warn" role="status">
           <strong>DEMO MODE ACTIVE:</strong> Displaying clearly labeled illustrative sample data.
           Toggle off Demo Mode to view real SentinelX database and Splunk metrics.
+        </div>
+      )}
+
+      {alertMsg && (
+        <div className="alert alert-info" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span>{alertMsg}</span>
+          <button type="button" className="btn" onClick={() => navigate("/incidents")}>
+            Open Incidents
+          </button>
         </div>
       )}
 
@@ -217,6 +248,7 @@ export const DashboardPage: React.FC = () => {
                         <th>Alert Name</th>
                         <th>Severity</th>
                         <th>Triggered</th>
+                        {canCreateIncident && !data.is_demo_mode && <th>Action</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -225,6 +257,17 @@ export const DashboardPage: React.FC = () => {
                           <td>{a.savedsearch_name ?? a.alert_name}</td>
                           <td>{String(a.severity ?? "N/A")}</td>
                           <td className="mono">{a.triggered_time ?? "N/A"}</td>
+                          {canCreateIncident && !data.is_demo_mode && (
+                            <td>
+                              <button
+                                type="button"
+                                className="btn"
+                                onClick={() => void handleCreateFromAlert(a)}
+                              >
+                                Create Incident
+                              </button>
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>

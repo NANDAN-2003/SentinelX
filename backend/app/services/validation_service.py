@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from datetime import datetime, timezone
@@ -372,6 +373,10 @@ class ValidationService:
                     )
 
             # 2. Execute detection rule against Splunk
+            inline_earliest = re.search(r"\bearliest\s*=\s*([^\s|]+)", detection.spl_query, re.I)
+            if inline_earliest:
+                evidence["inline_earliest_detected"] = inline_earliest.group(1)
+
             det_res = client.run_search(
                 spl_query=detection.spl_query,
                 earliest_time=earliest,
@@ -532,75 +537,255 @@ class ValidationService:
     def seed_default_cases(
         self, actor_username: str, actor_role: str
     ) -> SeedDefaultsResponse:
-        """Seed canonical validation test cases for SENTINELX-WIN-001 if present."""
-        if self.detection_repo.get_by_detection_id("SENTINELX-WIN-001") is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="SENTINELX-WIN-001 must exist before seeding its default test cases.",
+        """Seed canonical validation test cases for synced repository detections."""
+        has_win001 = self.detection_repo.get_by_detection_id("SENTINELX-WIN-001") is not None
+        has_win002 = self.detection_repo.get_by_detection_id("SENTINELX-WIN-002") is not None
+        has_lin001 = self.detection_repo.get_by_detection_id("SENTINELX-LIN-001") is not None
+        defaults: List[TestCaseCreate] = []
+        if has_win001:
+            defaults.extend(
+                [
+                    TestCaseCreate(
+                        test_id="TEST-WIN-001-POS",
+                        detection_id="SENTINELX-WIN-001",
+                        test_type="positive",
+                        scenario_description=(
+                            "Positive threshold test: 3 or more failed Windows logins "
+                            "(Event ID 4625) for the same host, target user, and source IP "
+                            "within 5 minutes."
+                        ),
+                        prerequisites="Windows Security Event ID 4625 (>=3 events) in last 5m.",
+                        prerequisite_spl=(
+                            'index=* source="WinEventLog:Security" EventCode=4625 | stats count'
+                        ),
+                        min_prerequisite_events=3,
+                        expected_behavior="Detection returns at least 1 match with severity=high.",
+                        expected_alert_outcome="should_trigger",
+                        min_matches=1,
+                        expected_severity="high",
+                        expected_fields=["host", "target_user", "source_ip", "failed_attempts"],
+                        earliest_time="-5m",
+                        latest_time="now",
+                    ),
+                    TestCaseCreate(
+                        test_id="TEST-WIN-001-NEG",
+                        detection_id="SENTINELX-WIN-001",
+                        test_type="negative",
+                        scenario_description=(
+                            "Negative false-positive test: fewer than 3 failed login attempts "
+                            "(1-2 events) in 5 minutes must not trigger the brute-force alert."
+                        ),
+                        prerequisites="1 or 2 Windows Event ID 4625 events present in last 5m.",
+                        prerequisite_spl=(
+                            'index=* source="WinEventLog:Security" EventCode=4625 | stats count'
+                        ),
+                        min_prerequisite_events=1,
+                        expected_behavior="Detection returns 0 matching rows.",
+                        expected_alert_outcome="should_not_trigger",
+                        min_matches=0,
+                        max_matches=0,
+                        earliest_time="-5m",
+                        latest_time="now",
+                    ),
+                    TestCaseCreate(
+                        test_id="TEST-WIN-001-BND",
+                        detection_id="SENTINELX-WIN-001",
+                        test_type="boundary",
+                        scenario_description=(
+                            "Boundary test: exact threshold of 3 failed logins within 5 minutes "
+                            "triggers."
+                        ),
+                        prerequisites="Exactly 3 Event ID 4625 events within 5 minutes.",
+                        prerequisite_spl=(
+                            'index=* source="WinEventLog:Security" EventCode=4625 | stats count'
+                        ),
+                        min_prerequisite_events=3,
+                        expected_behavior="Detection triggers at failed_attempts >= 3.",
+                        expected_alert_outcome="should_trigger",
+                        min_matches=1,
+                        expected_severity="high",
+                        earliest_time="-5m",
+                        latest_time="now",
+                    ),
+                ]
             )
 
-        defaults = [
-            TestCaseCreate(
-                test_id="TEST-WIN-001-POS",
-                detection_id="SENTINELX-WIN-001",
-                test_type="positive",
-                scenario_description=(
-                    "Positive threshold test: 3 or more failed Windows logins (Event ID 4625) "
-                    "for the same host, target user, and source IP within 5 minutes."
-                ),
-                prerequisites="Windows Security Event ID 4625 (>=3 events) indexed in Splunk.",
-                prerequisite_spl=(
-                    'index=* source="WinEventLog:Security" EventCode=4625 | stats count'
-                ),
-                min_prerequisite_events=3,
-                expected_behavior="Detection returns at least 1 match with severity=high.",
-                expected_alert_outcome="should_trigger",
-                min_matches=1,
-                expected_severity="high",
-                expected_fields=["host", "target_user", "source_ip", "failed_attempts"],
-                earliest_time="-15m",
-                latest_time="now",
+        if has_win002:
+            defaults.extend(
+                [
+                    TestCaseCreate(
+                        test_id="TEST-WIN-002-POS",
+                        detection_id="SENTINELX-WIN-002",
+                        test_type="positive",
+                        scenario_description=(
+                            "Positive test: benign PowerShell -EncodedCommand execution "
+                            "captured via Sysmon Event ID 1 or Security Event ID 4688."
+                        ),
+                        prerequisites="Sysmon 1 or Security 4688 powershell.exe event in Splunk.",
+                        prerequisite_spl=(
+                            'index=* (EventCode=1 OR EventCode=4688) | stats count'
+                        ),
+                        min_prerequisite_events=1,
+                        expected_behavior="Detection triggers with severity=high.",
+                        expected_alert_outcome="should_trigger",
+                        min_matches=1,
+                        expected_severity="high",
+                        expected_fields=["host", "target_user", "cmd"],
+                        earliest_time="-15m",
+                        latest_time="now",
+                    ),
+                    TestCaseCreate(
+                        test_id="TEST-WIN-002-NEG",
+                        detection_id="SENTINELX-WIN-002",
+                        test_type="negative",
+                        scenario_description=(
+                            "Negative test: standard non-encoded PowerShell or non-PowerShell "
+                            "process creation must not trigger."
+                        ),
+                        prerequisites="Process creation telemetry exists without -enc flags.",
+                        prerequisite_spl=(
+                            'index=* (EventCode=1 OR EventCode=4688) | stats count'
+                        ),
+                        min_prerequisite_events=1,
+                        expected_behavior="Detection returns 0 matching rows.",
+                        expected_alert_outcome="should_not_trigger",
+                        min_matches=0,
+                        max_matches=0,
+                        earliest_time="-15m",
+                        latest_time="now",
+                    ),
+                ]
+            )
+
+        if has_lin001:
+            defaults.extend(
+                [
+                    TestCaseCreate(
+                        test_id="TEST-LIN-001-POS",
+                        detection_id="SENTINELX-LIN-001",
+                        test_type="positive",
+                        scenario_description=(
+                            "Positive threshold test: 5 or more failed SSH login attempts "
+                            "within 5 minutes."
+                        ),
+                        prerequisites=">=5 sshd failed login events in /var/log/auth.log.",
+                        prerequisite_spl=(
+                            'index=* (sourcetype=linux_secure OR source="/var/log/auth.log") '
+                            "| stats count"
+                        ),
+                        min_prerequisite_events=5,
+                        expected_behavior="Detection triggers with severity=high.",
+                        expected_alert_outcome="should_trigger",
+                        min_matches=1,
+                        expected_severity="high",
+                        expected_fields=["host", "target_user", "source_ip", "failed_attempts"],
+                        earliest_time="-15m",
+                        latest_time="now",
+                    ),
+                    TestCaseCreate(
+                        test_id="TEST-LIN-001-NEG",
+                        detection_id="SENTINELX-LIN-001",
+                        test_type="negative",
+                        scenario_description=(
+                            "Negative test: fewer than 5 failed SSH attempts must not trigger."
+                        ),
+                        prerequisites="1-4 sshd failed login events present.",
+                        prerequisite_spl=(
+                            'index=* (sourcetype=linux_secure OR source="/var/log/auth.log") '
+                            "| stats count"
+                        ),
+                        min_prerequisite_events=1,
+                        expected_behavior="Detection returns 0 matching rows.",
+                        expected_alert_outcome="should_not_trigger",
+                        min_matches=0,
+                        max_matches=0,
+                        earliest_time="-15m",
+                        latest_time="now",
+                    ),
+                ]
+            )
+
+        extra_specs = [
+            (
+                "SENTINELX-WIN-003",
+                "TEST-WIN-003-POS",
+                "positive",
+                "Positive test: local account creation (4720) or group addition (4732/4728).",
+                'index=* source="WinEventLog:Security" | stats count',
+                "should_trigger",
+                1,
+                "high",
             ),
-            TestCaseCreate(
-                test_id="TEST-WIN-001-NEG",
-                detection_id="SENTINELX-WIN-001",
-                test_type="negative",
-                scenario_description=(
-                    "Negative false-positive test: fewer than 3 failed login attempts (1-2 events) "
-                    "must not trigger the brute-force alert."
+            (
+                "SENTINELX-WIN-004",
+                "TEST-WIN-004-POS",
+                "positive",
+                "Positive test: Security Event Log cleared (EventCode=1102/104).",
+                (
+                    'index=* (source="WinEventLog:Security" OR '
+                    'source="WinEventLog:System") | stats count'
                 ),
-                prerequisites="1 or 2 Windows Event ID 4625 events present in Splunk.",
-                prerequisite_spl=(
-                    'index=* source="WinEventLog:Security" EventCode=4625 | stats count'
-                ),
-                min_prerequisite_events=1,
-                expected_behavior="Detection returns 0 matching rows.",
-                expected_alert_outcome="should_not_trigger",
-                min_matches=0,
-                max_matches=0,
-                earliest_time="-15m",
-                latest_time="now",
+                "should_trigger",
+                1,
+                "critical",
             ),
-            TestCaseCreate(
-                test_id="TEST-WIN-001-BND",
-                detection_id="SENTINELX-WIN-001",
-                test_type="boundary",
-                scenario_description=(
-                    "Boundary test: exact threshold of 3 failed logins within 5 minutes triggers."
-                ),
-                prerequisites="Exactly 3 Event ID 4625 events within 5 minutes.",
-                prerequisite_spl=(
-                    'index=* source="WinEventLog:Security" EventCode=4625 | stats count'
-                ),
-                min_prerequisite_events=3,
-                expected_behavior="Detection triggers at failed_attempts >= 3.",
-                expected_alert_outcome="should_trigger",
-                min_matches=1,
-                expected_severity="high",
-                earliest_time="-15m",
-                latest_time="now",
+            (
+                "SENTINELX-WIN-005",
+                "TEST-WIN-005-POS",
+                "positive",
+                "Positive test: Scheduled task created via EventCode=4698 or schtasks /create.",
+                'index=* (EventCode=4698 OR EventCode=1 OR EventCode=4688) | stats count',
+                "should_trigger",
+                1,
+                "medium",
+            ),
+            (
+                "SENTINELX-WIN-006",
+                "TEST-WIN-006-POS",
+                "positive",
+                "Positive threshold test: >=5 failed RDP Logon Type 10 attempts in 10 minutes.",
+                'index=* source="WinEventLog:Security" EventCode=4625 | stats count',
+                "should_trigger",
+                5,
+                "high",
+            ),
+            (
+                "SENTINELX-LIN-002",
+                "TEST-LIN-002-POS",
+                "positive",
+                "Positive threshold test: >=3 sudo authentication failures in 5 minutes.",
+                'index=* (sourcetype=linux_secure OR source="/var/log/auth.log") | stats count',
+                "should_trigger",
+                3,
+                "high",
             ),
         ]
+        for det_id, t_id, t_type, desc, prereq, outcome, min_p, sev in extra_specs:
+            if self.detection_repo.get_by_detection_id(det_id) is None:
+                continue
+            defaults.append(
+                TestCaseCreate(
+                    test_id=t_id,
+                    detection_id=det_id,
+                    test_type=t_type,  # type: ignore[arg-type]
+                    scenario_description=desc,
+                    prerequisites=f"Telemetry matching {det_id} present in Splunk.",
+                    prerequisite_spl=prereq,
+                    min_prerequisite_events=min_p,
+                    expected_behavior=f"Detection triggers with severity={sev}.",
+                    expected_alert_outcome=outcome,  # type: ignore[arg-type]
+                    min_matches=1,
+                    expected_severity=sev,  # type: ignore[arg-type]
+                    earliest_time="-15m",
+                    latest_time="now",
+                )
+            )
+
+        if not defaults:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Sync repository detections before seeding default test cases.",
+            )
 
         created = 0
         skipped = 0

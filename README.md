@@ -54,7 +54,7 @@ Set-Location backend
 alembic upgrade head
 python -m app.cli create-user --username admin --email admin@sentinelx.local --role admin
 python -m app.cli sync-repo
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload
 ```
 
 In a second PowerShell terminal:

@@ -61,10 +61,10 @@ python -m app.cli sync-repo
 
 ```powershell
 Set-Location backend
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload
 ```
 
-Interactive OpenAPI docs will be available at `http://127.0.0.1:8000/docs`.
+Interactive OpenAPI docs will be available at `http://127.0.0.1:8001/docs`.
 
 ---
 
@@ -78,7 +78,7 @@ npm install
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173` in your browser (Vite proxies `/api/*` to `http://127.0.0.1:8000`).
+Open `http://127.0.0.1:5173` in your browser (Vite proxies `/api/*` to `http://127.0.0.1:8001` by default, configurable via `VITE_BACKEND_URL`).
 
 To run frontend tests and production build verification:
 

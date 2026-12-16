@@ -1,0 +1,5 @@
+index=* (source="WinEventLog:Security" EventCode=1102) OR (source="WinEventLog:System" EventCode=104)
+| eval actor_user=coalesce(SubjectUserName, user, "unknown")
+| eval severity="critical"
+| eval detection_name="Windows Security or System Event Log Cleared"
+| table _time host actor_user source EventCode severity detection_name

@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     app_name: str = "SentinelX"
     app_env: str = "development"
     app_host: str = "127.0.0.1"
-    app_port: int = 8000
+    app_port: int = 8001
     log_level: str = "INFO"
 
     database_url: str = f"sqlite:///{(BACKEND_DIR / 'sentinelx.db').as_posix()}"

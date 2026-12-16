@@ -59,3 +59,14 @@ class SplunkFiredAlertResponse(BaseModel):
 class SplunkAlertsListResponse(BaseModel):
     count: int
     alerts: List[SplunkFiredAlertResponse]
+
+
+class SplunkIndexInfo(BaseModel):
+    name: str
+    total_event_count: int
+    disabled: bool
+
+
+class SplunkIndexesResponse(BaseModel):
+    count: int
+    indexes: List[SplunkIndexInfo]

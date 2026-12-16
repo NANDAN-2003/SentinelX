@@ -19,6 +19,7 @@ from tests.test_validation_engine import _mock_search_sequence
 
 def _sim_settings(hec_token: str = "hec-secret-token") -> Settings:
     return Settings(
+        _env_file=None,  # type: ignore[call-arg]
         app_env="testing",
         jwt_secret_key="pytest-secret-key-with-sufficient-entropy-0987654321",
         splunk_base_url="https://splunk.lab.local:8089",

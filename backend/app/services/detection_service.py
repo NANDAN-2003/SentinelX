@@ -93,6 +93,117 @@ KNOWN_REPO_DETECTIONS: Dict[str, Dict[str, str]] = {
             "Uses index=* and relies on sshd message format or CIM action/src_ip extraction."
         ),
     },
+    "windows/account-created-and-added-admin.spl": {
+        "detection_id": "SENTINELX-WIN-003",
+        "name": "Windows Local Account Created or Privileged Group Modification",
+        "description": (
+            "Detects creation of local Windows user accounts (4720) or addition of members "
+            "to local/global security-enabled groups (4732, 4728)."
+        ),
+        "platform": "Windows",
+        "category": "Persistence",
+        "severity": "high",
+        "mitre_tactic": "TA0003 - Persistence",
+        "mitre_technique": "T1136.001 - Local Account",
+        "author": "SentinelX",
+        "status": "enabled",
+        "false_positive_considerations": (
+            "Legitimate IT account provisioning or automated endpoint onboarding."
+        ),
+        "required_telemetry": "WinEventLog:Security (EventCode=4720, 4732, 4728)",
+        "known_limitations": (
+            "Flags all group membership additions; baseline against authorized IT admin accounts."
+        ),
+    },
+    "windows/security-log-cleared.spl": {
+        "detection_id": "SENTINELX-WIN-004",
+        "name": "Windows Security or System Event Log Cleared",
+        "description": (
+            "Detects clearing of the Windows Security Event Log (Event ID 1102) or "
+            "System Event Log (Event ID 104)."
+        ),
+        "platform": "Windows",
+        "category": "Defense Evasion",
+        "severity": "critical",
+        "mitre_tactic": "TA0005 - Defense Evasion",
+        "mitre_technique": "T1070.001 - Clear Windows Event Logs",
+        "author": "SentinelX",
+        "status": "enabled",
+        "false_positive_considerations": (
+            "Planned administrative log rotation or lab reset maintenance."
+        ),
+        "required_telemetry": "WinEventLog:Security (1102) or WinEventLog:System (104)",
+        "known_limitations": (
+            "Requires auditing of log-clear events and intact forwarder "
+            "connectivity prior to clear."
+        ),
+    },
+    "windows/scheduled-task-creation.spl": {
+        "detection_id": "SENTINELX-WIN-005",
+        "name": "Windows Suspicious Scheduled Task Creation",
+        "description": (
+            "Detects scheduled task registration (Event ID 4698) or schtasks.exe /create "
+            "process execution via Sysmon Event ID 1 or Security Event ID 4688."
+        ),
+        "platform": "Windows",
+        "category": "Persistence",
+        "severity": "medium",
+        "mitre_tactic": "TA0003 - Persistence",
+        "mitre_technique": "T1053.005 - Scheduled Task",
+        "author": "SentinelX",
+        "status": "enabled",
+        "false_positive_considerations": (
+            "Software updaters, Windows maintenance tasks, and enterprise patch management."
+        ),
+        "required_telemetry": "WinEventLog:Security (4698/4688) or Sysmon Event ID 1",
+        "known_limitations": (
+            "Requires Task Scheduler object auditing or process command-line logging."
+        ),
+    },
+    "windows/rdp-bruteforce-logon-type-10.spl": {
+        "detection_id": "SENTINELX-WIN-006",
+        "name": "Windows RDP Remote Interactive Failed Login Burst",
+        "description": (
+            "Detects 5 or more failed Remote Interactive (RDP Logon Type 10) authentication "
+            "attempts against the same host, account, and source IP within 10 minutes."
+        ),
+        "platform": "Windows",
+        "category": "Credential Access",
+        "severity": "high",
+        "mitre_tactic": "TA0006 - Credential Access",
+        "mitre_technique": "T1110.001 - Password Guessing",
+        "author": "SentinelX",
+        "status": "enabled",
+        "false_positive_considerations": (
+            "Users mistyping passwords repeatedly over RDP or stale saved RDP client credentials."
+        ),
+        "required_telemetry": "WinEventLog:Security (EventCode=4625, LogonType=10)",
+        "known_limitations": (
+            "Relies on Logon_Type/LogonType field extraction in Splunk."
+        ),
+    },
+    "linux/sudo-privilege-escalation-failures.spl": {
+        "detection_id": "SENTINELX-LIN-002",
+        "name": "Linux Repeated Sudo Authentication Failures",
+        "description": (
+            "Detects 3 or more failed sudo privilege-escalation authentication attempts "
+            "by the same user on a host within 5 minutes."
+        ),
+        "platform": "Linux",
+        "category": "Privilege Escalation",
+        "severity": "high",
+        "mitre_tactic": "TA0004 - Privilege Escalation",
+        "mitre_technique": "T1548.003 - Sudo and Sudo Caching",
+        "author": "SentinelX",
+        "status": "enabled",
+        "false_positive_considerations": (
+            "Administrators mistyping sudo passwords during interactive maintenance."
+        ),
+        "required_telemetry": "/var/log/auth.log or linux_secure (sudo)",
+        "known_limitations": (
+            "Relies on standard PAM/sudo failure strings in Linux auth logs."
+        ),
+    },
 }
 
 

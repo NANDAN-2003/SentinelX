@@ -29,6 +29,22 @@ export const DetectionsPage: React.FC = () => {
   const [actionMsg, setActionMsg] = useState<string | null>(null);
 
   const [showCreate, setShowCreate] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [importFormat, setImportFormat] = useState<"json" | "yaml">("json");
+  const [importContent, setImportContent] = useState("");
+  const [importOverwrite, setImportOverwrite] = useState(false);
+  const [exportBundle, setExportBundle] = useState<string | null>(null);
+  const [showEdit, setShowEdit] = useState(false);
+  const [editDet, setEditDet] = useState({
+    name: "",
+    severity: "medium",
+    spl_query: "",
+    description: "",
+    false_positive_considerations: "",
+    required_telemetry: "",
+    known_limitations: "",
+    change_summary: "",
+  });
   const [newDet, setNewDet] = useState({
     detection_id: "",
     name: "",
@@ -147,6 +163,59 @@ export const DetectionsPage: React.FC = () => {
     }
   };
 
+  const openEditForm = (det: Detection) => {
+    setEditDet({
+      name: det.name,
+      severity: det.severity,
+      spl_query: det.spl_query,
+      description: det.description,
+      false_positive_considerations: det.false_positive_considerations,
+      required_telemetry: det.required_telemetry,
+      known_limitations: det.known_limitations,
+      change_summary: `Updated ${det.detection_id}`,
+    });
+    setShowEdit(true);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected) return;
+    setError(null);
+    try {
+      const updated = await api.updateDetection(selected.detection_id, editDet);
+      setShowEdit(false);
+      setActionMsg(`Saved ${updated.detection_id} v${updated.version}.`);
+      await load();
+      await inspectDetection(updated);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to update detection.");
+    }
+  };
+
+  const handleImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      const imported = await api.importDetection(importFormat, importContent, importOverwrite);
+      setShowImport(false);
+      setImportContent("");
+      setActionMsg(`Imported ${imported.detection_id} (v${imported.version}).`);
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Import failed.");
+    }
+  };
+
+  const handleExport = async (det: Detection) => {
+    setError(null);
+    try {
+      const res = await api.exportDetection(det.detection_id);
+      setExportBundle(JSON.stringify(res.metadata, null, 2));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Export failed.");
+    }
+  };
+
   return (
     <div>
       <div className="page-header">
@@ -157,9 +226,12 @@ export const DetectionsPage: React.FC = () => {
           </p>
         </div>
         {canEdit && (
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button type="button" className="btn" onClick={() => void handleSyncRepo()}>
               Sync Repo (.spl & MITRE)
+            </button>
+            <button type="button" className="btn" onClick={() => setShowImport((prev) => !prev)}>
+              {showImport ? "Close Import" : "Import JSON/YAML"}
             </button>
             <button
               type="button"
@@ -174,6 +246,44 @@ export const DetectionsPage: React.FC = () => {
 
       {actionMsg && <div className="alert alert-info">{actionMsg}</div>}
       {error && <ErrorAlert message={error} />}
+
+      {showImport && canEdit && (
+        <form className="card" style={{ marginBottom: 16 }} onSubmit={handleImport}>
+          <h2 className="card-title">Import Detection Definition</h2>
+          <div className="toolbar">
+            <select
+              className="select"
+              aria-label="Import format"
+              value={importFormat}
+              onChange={(e) => setImportFormat(e.target.value as "json" | "yaml")}
+            >
+              <option value="json">JSON</option>
+              <option value="yaml">YAML</option>
+            </select>
+            <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <input
+                type="checkbox"
+                checked={importOverwrite}
+                onChange={(e) => setImportOverwrite(e.target.checked)}
+              />
+              <span>Create new version if detection ID exists</span>
+            </label>
+          </div>
+          <textarea
+            className="textarea mono"
+            rows={6}
+            placeholder="Paste detection JSON or YAML payload..."
+            value={importContent}
+            onChange={(e) => setImportContent(e.target.value)}
+            required
+          />
+          <div style={{ marginTop: 10 }}>
+            <button type="submit" className="btn btn-primary">
+              Import Detection
+            </button>
+          </div>
+        </form>
+      )}
 
       {showCreate && canEdit && (
         <form className="card" style={{ marginBottom: 16 }} onSubmit={handleCreateDetection}>
@@ -355,18 +465,101 @@ export const DetectionsPage: React.FC = () => {
               <button type="button" className="btn" onClick={() => void handleValidateConfig(selected)}>
                 Validate Config
               </button>
+              <button type="button" className="btn" onClick={() => void handleExport(selected)}>
+                Export JSON
+              </button>
               {canRun && (
                 <button type="button" className="btn" onClick={() => void handleRunInSplunk(selected)}>
                   Run in Splunk (-24h)
                 </button>
               )}
               {canEdit && (
-                <button type="button" className="btn" onClick={() => void handleToggleStatus(selected)}>
-                  {selected.status === "enabled" ? "Disable" : "Enable"}
-                </button>
+                <>
+                  <button type="button" className="btn" onClick={() => openEditForm(selected)}>
+                    Edit / New Version
+                  </button>
+                  <button type="button" className="btn" onClick={() => void handleToggleStatus(selected)}>
+                    {selected.status === "enabled" ? "Disable" : "Enable"}
+                  </button>
+                </>
               )}
             </div>
           </div>
+
+          {showEdit && canEdit && (
+            <form
+              onSubmit={handleSaveEdit}
+              style={{
+                border: "1px solid var(--border-strong)",
+                borderRadius: 6,
+                padding: 12,
+                marginBottom: 14,
+              }}
+            >
+              <h3 className="card-title">Edit {selected.detection_id} (Creates v{selected.version + 1})</h3>
+              <div className="form-grid">
+                <div>
+                  <label className="field-label" htmlFor="edit-name">Name</label>
+                  <input
+                    id="edit-name"
+                    className="input"
+                    value={editDet.name}
+                    onChange={(e) => setEditDet({ ...editDet, name: e.target.value })}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="field-label" htmlFor="edit-sev">Severity</label>
+                  <select
+                    id="edit-sev"
+                    className="select"
+                    value={editDet.severity}
+                    onChange={(e) => setEditDet({ ...editDet, severity: e.target.value })}
+                  >
+                    <option value="low">low</option>
+                    <option value="medium">medium</option>
+                    <option value="high">high</option>
+                    <option value="critical">critical</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="field-label" htmlFor="edit-summary">Change Summary</label>
+                  <input
+                    id="edit-summary"
+                    className="input"
+                    value={editDet.change_summary}
+                    onChange={(e) => setEditDet({ ...editDet, change_summary: e.target.value })}
+                    required
+                  />
+                </div>
+              </div>
+              <div style={{ marginBottom: 10 }}>
+                <label className="field-label" htmlFor="edit-spl">SPL Query</label>
+                <textarea
+                  id="edit-spl"
+                  className="textarea mono"
+                  rows={4}
+                  value={editDet.spl_query}
+                  onChange={(e) => setEditDet({ ...editDet, spl_query: e.target.value })}
+                  required
+                />
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="submit" className="btn btn-primary">Save Version</button>
+                <button type="button" className="btn" onClick={() => setShowEdit(false)}>Cancel</button>
+              </div>
+            </form>
+          )}
+
+          {exportBundle && (
+            <div className="alert alert-info">
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                <strong>Exported Detection Definition</strong>
+                <button type="button" className="btn" onClick={() => setExportBundle(null)}>Close</button>
+              </div>
+              <pre className="code-block">{exportBundle}</pre>
+            </div>
+          )}
 
           <p>{selected.description || "No description provided."}</p>
           <div className="code-block" style={{ marginBottom: 12 }}>{selected.spl_query}</div>

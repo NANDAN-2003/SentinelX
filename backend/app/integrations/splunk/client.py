@@ -74,13 +74,24 @@ class SplunkClient:
     def sanitized_url(self) -> str:
         return sanitize_base_url(self.settings.splunk_base_url)
 
-    def _resolve_verify_option(self) -> Union[bool, str]:
+    def _resolve_verify_option(self) -> Union[bool, ssl.SSLContext]:
         ca_bundle = (self.settings.splunk_ca_bundle or "").strip()
         if ca_bundle:
             ca_path = Path(ca_bundle)
-            if not ca_path.exists():
+            try:
+                exists = ca_path.is_file()
+            except OSError as exc:
+                raise SplunkConfigError(
+                    f"Cannot access configured SPLUNK_CA_BUNDLE: {exc}"
+                ) from exc
+            if not exists:
                 raise SplunkConfigError("Configured SPLUNK_CA_BUNDLE file does not exist.")
-            return str(ca_path)
+            try:
+                return ssl.create_default_context(cafile=str(ca_path))
+            except (ssl.SSLError, OSError, ValueError) as exc:
+                raise SplunkTLSError(
+                    f"Failed to load SPLUNK_CA_BUNDLE certificate: {exc}"
+                ) from exc
         return self.settings.splunk_verify_tls
 
     def _build_client(self) -> httpx.Client:
@@ -120,7 +131,14 @@ class SplunkClient:
         }
         if self.transport is not None:
             kwargs["transport"] = self.transport
-        return httpx.Client(**kwargs)
+        try:
+            return httpx.Client(**kwargs)
+        except ssl.SSLError as exc:
+            raise SplunkTLSError(
+                f"Failed to initialize TLS context (check SPLUNK_CA_BUNDLE): {exc}"
+            ) from exc
+        except (OSError, ValueError) as exc:
+            raise SplunkConfigError(f"Invalid Splunk HTTP client configuration: {exc}") from exc
 
     def _request(
         self,
@@ -151,6 +169,10 @@ class SplunkClient:
                     "TLS certificate verification failed connecting to Splunk."
                 ) from exc
             raise SplunkUnreachableError(f"Splunk HTTP transport error: {exc}") from exc
+        except ssl.SSLError as exc:
+            raise SplunkTLSError(
+                "TLS certificate verification failed connecting to Splunk."
+            ) from exc
 
         if response.status_code in (401, 403):
             raise SplunkAuthError(
@@ -177,6 +199,19 @@ class SplunkClient:
             pass
         return ""
 
+    @staticmethod
+    def _parse_json(response: httpx.Response, endpoint_label: str) -> Dict[str, Any]:
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise SplunkError(
+                f"Splunk returned a non-JSON response from {endpoint_label}. "
+                "Verify SPLUNK_BASE_URL points to Splunk REST (:8089), not Splunk Web (:8000)."
+            ) from exc
+        if not isinstance(data, dict):
+            raise SplunkError(f"Unexpected JSON structure from Splunk {endpoint_label}.")
+        return data
+
     def check_health(self) -> SplunkServerInfo:
         """Verify Splunk REST connectivity, authentication, and default index access."""
         start = time.monotonic()
@@ -188,9 +223,12 @@ class SplunkClient:
                 params={"output_mode": "json"},
             )
             if resp.status_code != 200:
-                raise SplunkError(f"Unexpected HTTP {resp.status_code} from Splunk server/info.")
+                raise SplunkError(
+                    f"Unexpected HTTP {resp.status_code} from Splunk /services/server/info. "
+                    "Verify SPLUNK_BASE_URL points to Splunk REST (:8089), not Splunk Web (:8000)."
+                )
 
-            payload = resp.json()
+            payload = self._parse_json(resp, "/services/server/info")
             entry = (payload.get("entry") or [{}])[0]
             content = entry.get("content") or {}
             version = content.get("version")
@@ -337,3 +375,38 @@ class SplunkClient:
                     }
                 )
             return alerts
+
+    def list_indexes(self, include_internal: bool = False) -> List[Dict[str, Any]]:
+        """Retrieve available Splunk indexes and their event counts."""
+        with self._build_client() as client:
+            resp = self._request(
+                client,
+                "GET",
+                "/services/data/indexes",
+                params={"output_mode": "json", "count": 0},
+            )
+            if resp.status_code != 200:
+                raise SplunkError(
+                    f"Unexpected HTTP {resp.status_code} retrieving Splunk indexes."
+                )
+            payload = self._parse_json(resp, "/services/data/indexes")
+            entries = payload.get("entry") or []
+            indexes: List[Dict[str, Any]] = []
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                name = str(entry.get("name") or "").strip()
+                if not name:
+                    continue
+                if not include_internal and name.startswith("_"):
+                    continue
+                content = entry.get("content") or {}
+                indexes.append(
+                    {
+                        "name": name,
+                        "total_event_count": int(content.get("totalEventCount") or 0),
+                        "disabled": bool(content.get("disabled", False)),
+                    }
+                )
+            indexes.sort(key=lambda item: (-item["total_event_count"], item["name"]))
+            return indexes

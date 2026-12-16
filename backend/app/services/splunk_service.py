@@ -25,6 +25,8 @@ from app.schemas.splunk import (
     SplunkDetectionRunRequest,
     SplunkFiredAlertResponse,
     SplunkHealthResponse,
+    SplunkIndexesResponse,
+    SplunkIndexInfo,
     SplunkSearchExecutionResponse,
 )
 from app.services.audit_service import AuditService
@@ -180,6 +182,8 @@ class SplunkService:
         limit: int,
         actor_username: str,
         actor_role: str,
+        source: Optional[str] = None,
+        keyword: Optional[str] = None,
     ) -> SplunkSearchExecutionResponse:
         target_index = (index_name or self.settings.splunk_default_index).strip()
         try:
@@ -189,6 +193,8 @@ class SplunkService:
                 host=host,
                 user=user,
                 source_ip=source_ip,
+                source=source,
+                keyword=keyword,
             )
             result = self.client.run_search(
                 spl_query=spl_query,
@@ -228,3 +234,11 @@ class SplunkService:
 
         items = [SplunkFiredAlertResponse(**item) for item in raw_alerts]
         return SplunkAlertsListResponse(count=len(items), alerts=items)
+
+    def list_indexes(self, include_internal: bool = False) -> SplunkIndexesResponse:
+        try:
+            raw = self.client.list_indexes(include_internal=include_internal)
+        except SplunkError as exc:
+            raise _map_splunk_http_error(exc) from exc
+        items = [SplunkIndexInfo(**item) for item in raw]
+        return SplunkIndexesResponse(count=len(items), indexes=items)
