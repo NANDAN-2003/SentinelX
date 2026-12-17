@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
@@ -44,10 +45,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application instance."""
     settings = get_settings()
+    is_vercel = bool(os.environ.get("VERCEL"))
     app = FastAPI(
         title=settings.app_name,
         version="0.1.0",
         description="SentinelX — Detection Engineering & Incident Investigation Platform",
+        docs_url="/api/docs" if is_vercel else "/docs",
+        redoc_url="/api/redoc" if is_vercel else "/redoc",
+        openapi_url="/api/openapi.json" if is_vercel else "/openapi.json",
         lifespan=lifespan,
     )
 

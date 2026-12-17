@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import secrets
 from functools import lru_cache
 from pathlib import Path
@@ -22,6 +23,12 @@ def _resolve_env_files() -> tuple[str, ...]:
     return tuple(str(path) for path in candidates if path.exists())
 
 
+def _default_database_url() -> str:
+    if os.environ.get("VERCEL") and not os.access(BACKEND_DIR, os.W_OK):
+        return "sqlite:////tmp/sentinelx.db"
+    return f"sqlite:///{(BACKEND_DIR / 'sentinelx.db').as_posix()}"
+
+
 class Settings(BaseSettings):
     """Typed runtime settings for SentinelX."""
 
@@ -38,7 +45,7 @@ class Settings(BaseSettings):
     app_port: int = 8001
     log_level: str = "INFO"
 
-    database_url: str = f"sqlite:///{(BACKEND_DIR / 'sentinelx.db').as_posix()}"
+    database_url: str = Field(default_factory=_default_database_url)
 
     jwt_secret_key: str = Field(default="")
     jwt_algorithm: str = "HS256"
@@ -101,7 +108,18 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> List[str]:
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        origins = [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        for env_key in (
+            "VERCEL_URL",
+            "VERCEL_BRANCH_URL",
+            "VERCEL_PROJECT_PRODUCTION_URL",
+        ):
+            host = (os.environ.get(env_key) or "").strip()
+            if host:
+                origin = host if host.startswith("http") else f"https://{host}"
+                if origin not in origins:
+                    origins.append(origin)
+        return origins
 
     @property
     def resolved_detections_dir(self) -> Path:
