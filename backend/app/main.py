@@ -11,10 +11,12 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import OperationalError
 
+import app.models  # noqa: F401
 from app.api.v1 import api_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
-from app.db.session import SessionLocal
+from app.db.base import Base
+from app.db.session import SessionLocal, engine
 from app.services.auth_service import AuthService
 
 logger = logging.getLogger(__name__)
@@ -25,20 +27,19 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Application startup/shutdown lifecycle."""
     settings = get_settings()
     configure_logging(settings.log_level)
-    if (
-        settings.app_env.lower() != "testing"
-        and settings.bootstrap_admin_username
-        and settings.bootstrap_admin_password
-    ):
-        db = SessionLocal()
-        try:
-            AuthService(db, settings).bootstrap_admin_if_configured()
-        except OperationalError:
-            logger.warning(
-                "Database tables not initialized yet; run 'alembic upgrade head' before bootstrap."
-            )
-        finally:
-            db.close()
+    if settings.app_env.lower() != "testing":
+        if os.environ.get("VERCEL") and settings.database_url.startswith("sqlite"):
+            Base.metadata.create_all(bind=engine)
+        if settings.bootstrap_admin_username and settings.bootstrap_admin_password:
+            db = SessionLocal()
+            try:
+                AuthService(db, settings).bootstrap_admin_if_configured()
+            except OperationalError:
+                logger.warning(
+                    "Database tables not initialized yet; run 'alembic upgrade head' first."
+                )
+            finally:
+                db.close()
     yield
 
 
