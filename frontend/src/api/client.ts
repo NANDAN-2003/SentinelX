@@ -15,6 +15,7 @@ import type {
   SplunkFiredAlert,
   SplunkHealth,
   SplunkIndexInfo,
+  SplunkPreflight,
   SplunkSearchExecution,
   TestCase,
   TestRun,
@@ -89,6 +90,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ username, password }),
     }),
+  logout: () => request<{ message: string; revoked: boolean }>("/api/v1/auth/logout", { method: "POST" }),
   me: () => request<User>("/api/v1/auth/me"),
 
   dashboardSummary: () => request<DashboardSummary>("/api/v1/dashboard/summary"),
@@ -132,6 +134,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ earliest_time: "-24h", latest_time: "now", max_results: 50 }),
     }),
+  preflightDetectionInSplunk: (id: string, earliestTime = "-15m", latestTime = "now") =>
+    request<SplunkPreflight>(
+      `/api/v1/splunk/detections/${encodeURIComponent(id)}/preflight?earliest_time=${encodeURIComponent(earliestTime)}&latest_time=${encodeURIComponent(latestTime)}`
+    ),
 
   listTestCases: () => request<TestCase[]>("/api/v1/validations/cases"),
   createTestCase: (payload: Record<string, unknown>) =>

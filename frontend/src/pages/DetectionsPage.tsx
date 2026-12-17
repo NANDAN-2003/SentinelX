@@ -7,6 +7,7 @@ import type {
   Detection,
   DetectionValidationResult,
   DetectionVersion,
+  SplunkPreflight,
   SplunkSearchExecution,
 } from "../types/api";
 
@@ -19,6 +20,7 @@ export const DetectionsPage: React.FC = () => {
   const [selected, setSelected] = useState<Detection | null>(null);
   const [versions, setVersions] = useState<DetectionVersion[]>([]);
   const [configCheck, setConfigCheck] = useState<DetectionValidationResult | null>(null);
+  const [preflight, setPreflight] = useState<SplunkPreflight | null>(null);
   const [splunkRun, setSplunkRun] = useState<SplunkSearchExecution | null>(null);
 
   const [search, setSearch] = useState("");
@@ -81,6 +83,7 @@ export const DetectionsPage: React.FC = () => {
   const inspectDetection = async (det: Detection) => {
     setSelected(det);
     setConfigCheck(null);
+    setPreflight(null);
     setSplunkRun(null);
     try {
       const vers = await api.listDetectionVersions(det.detection_id);
@@ -137,6 +140,17 @@ export const DetectionsPage: React.FC = () => {
       setSplunkRun(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Splunk search failed.");
+    }
+  };
+
+  const handlePreflightInSplunk = async (det: Detection) => {
+    setError(null);
+    setPreflight(null);
+    try {
+      const res = await api.preflightDetectionInSplunk(det.detection_id);
+      setPreflight(res);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Splunk pre-flight check failed.");
     }
   };
 
@@ -469,9 +483,14 @@ export const DetectionsPage: React.FC = () => {
                 Export JSON
               </button>
               {canRun && (
-                <button type="button" className="btn" onClick={() => void handleRunInSplunk(selected)}>
-                  Run in Splunk (-24h)
-                </button>
+                <>
+                  <button type="button" className="btn" onClick={() => void handlePreflightInSplunk(selected)}>
+                    Splunk Pre-flight
+                  </button>
+                  <button type="button" className="btn" onClick={() => void handleRunInSplunk(selected)}>
+                    Run in Splunk (-24h)
+                  </button>
+                </>
               )}
               {canEdit && (
                 <>
@@ -588,10 +607,37 @@ export const DetectionsPage: React.FC = () => {
             </div>
           )}
 
+          {preflight && (
+            <div className={`alert ${preflight.status === "ready" ? "alert-info" : "alert-error"}`}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                <strong>Splunk Pre-flight:</strong>
+                <StatusBadge value={preflight.status} />
+                <span className="mono">Events: {preflight.event_count}</span>
+              </div>
+              <ul style={{ margin: "6px 0", paddingLeft: 18 }}>
+                {preflight.checks.map((chk) => (
+                  <li key={chk.name}>
+                    <StatusBadge value={chk.status} /> <strong className="mono">{chk.name}:</strong> {chk.detail}
+                  </li>
+                ))}
+              </ul>
+              {preflight.recommendations.length > 0 && (
+                <div style={{ fontSize: 12 }}>
+                  <strong>Recommendations:</strong> {preflight.recommendations.join(" | ")}
+                </div>
+              )}
+            </div>
+          )}
+
           {splunkRun && (
             <div className="alert alert-info">
               <strong>Splunk SID {splunkRun.sid}:</strong> {splunkRun.result_count} result(s) in{" "}
               {splunkRun.run_duration_seconds}s
+              {splunkRun.warnings && splunkRun.warnings.length > 0 && (
+                <div style={{ marginTop: 6, fontSize: 12 }}>
+                  <strong>Warnings:</strong> {splunkRun.warnings.join(" | ")}
+                </div>
+              )}
               <pre className="code-block" style={{ marginTop: 8 }}>
                 {JSON.stringify(splunkRun.results.slice(0, 5), null, 2)}
               </pre>

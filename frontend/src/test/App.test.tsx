@@ -23,6 +23,15 @@ describe("SentinelX Frontend", () => {
 
     rerender(<StatusBadge value="FAIL" />);
     expect(screen.getByText("FAIL")).toHaveClass("badge-fail");
+
+    rerender(<StatusBadge value="ready" />);
+    expect(screen.getByText("ready")).toHaveClass("badge-pass");
+
+    rerender(<StatusBadge value="not_ready" />);
+    expect(screen.getByText("not_ready")).toHaveClass("badge-fail");
+
+    rerender(<StatusBadge value="warnings" />);
+    expect(screen.getByText("warnings")).toHaveClass("badge-warn");
   });
 
   it("shows LoginPage when unauthenticated", async () => {

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.splunk import get_splunk_client
 from app.core.config import Settings, get_settings
 from app.core.deps import get_current_user, require_roles
+from app.core.rate_limit import heavy_rate_limit
 from app.db.session import get_db
 from app.integrations.splunk.client import SplunkClient
 from app.integrations.splunk.hec_client import SplunkHecClient
@@ -65,6 +66,7 @@ def run_simulation(
     hec_client: SplunkHecClient = Depends(get_hec_client),
     splunk_client: SplunkClient = Depends(get_splunk_client),
     current_user: User = Depends(require_roles(*RUNNER_ROLES)),
+    _rate_limit: None = Depends(heavy_rate_limit("simulation")),
 ) -> SimulationRunResponse:
     """Execute a controlled, benign simulation with explicit confirmation."""
     row = SimulationService(db).run_simulation(

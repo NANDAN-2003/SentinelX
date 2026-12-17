@@ -45,6 +45,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    const token = getStoredToken();
+    if (token) {
+      void api.logout().catch(() => {
+        // Token may already be expired; always clear local session state
+      });
+    }
     setStoredToken(null);
     setUser(null);
   };

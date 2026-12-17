@@ -42,6 +42,7 @@ All endpoints require a valid SentinelX bearer JWT (`Authorization: Bearer <toke
 | --- | --- | --- |
 | `GET /api/v1/splunk/health` | Any authenticated user | Tests Splunk connectivity, auth, TLS, and `SPLUNK_DEFAULT_INDEX` accessibility. |
 | `POST /api/v1/splunk/detections/{detection_id}/run` | `admin`, `detection_engineer`, `analyst` | Runs an approved stored detection in Splunk (`/services/search/jobs`). Disabled rules require `allow_disabled=true` + engineer/admin role. |
+| `GET /api/v1/splunk/detections/{detection_id}/preflight` | `admin`, `detection_engineer`, `analyst` | Runs Splunk connectivity, SPL safety, time-window, telemetry presence, and field-extraction pre-flight checks (including `user`/`src_ip` checks for `SENTINELX-WIN-001`). |
 | `GET /api/v1/splunk/events` | `admin`, `detection_engineer`, `analyst` | Queries recent security events using validated, safely escaped parameters (`index`, `event_code`, `host`, `user`, `source_ip`, `earliest_time`, `latest_time`). |
 | `GET /api/v1/splunk/alerts` | `admin`, `detection_engineer`, `analyst` | Retrieves fired alerts from `/services/alerts/fired_alerts`. |
 

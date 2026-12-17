@@ -45,6 +45,25 @@ class SplunkSearchExecutionResponse(BaseModel):
     event_count: int
     run_duration_seconds: float
     results: List[Dict[str, Any]]
+    warnings: List[str] = Field(default_factory=list)
+
+
+class SplunkPreflightCheckItem(BaseModel):
+    name: str
+    status: Literal["pass", "warn", "fail"]
+    detail: str
+
+
+class SplunkPreflightResponse(BaseModel):
+    detection_id: str
+    status: Literal["ready", "warnings", "not_ready", "splunk_unreachable"]
+    splunk_connected: bool
+    telemetry_present: bool
+    event_count: int = 0
+    inline_earliest: Optional[str] = None
+    checks: List[SplunkPreflightCheckItem] = Field(default_factory=list)
+    warnings: List[str] = Field(default_factory=list)
+    recommendations: List[str] = Field(default_factory=list)
 
 
 class SplunkFiredAlertResponse(BaseModel):

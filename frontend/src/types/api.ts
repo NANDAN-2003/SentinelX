@@ -85,6 +85,25 @@ export interface SplunkSearchExecution {
   event_count: number;
   run_duration_seconds: number;
   results: Record<string, unknown>[];
+  warnings?: string[];
+}
+
+export interface SplunkPreflightCheckItem {
+  name: string;
+  status: "pass" | "warn" | "fail";
+  detail: string;
+}
+
+export interface SplunkPreflight {
+  detection_id: string;
+  status: "ready" | "warnings" | "not_ready" | "splunk_unreachable";
+  splunk_connected: boolean;
+  telemetry_present: boolean;
+  event_count: number;
+  inline_earliest: string | null;
+  checks: SplunkPreflightCheckItem[];
+  warnings: string[];
+  recommendations: string[];
 }
 
 export interface SplunkIndexInfo {

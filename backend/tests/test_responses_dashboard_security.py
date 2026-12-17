@@ -8,8 +8,8 @@ import httpx
 from fastapi.testclient import TestClient
 
 from app.api.v1.splunk import get_splunk_client
-from app.core.config import Settings
-from app.core.rate_limit import login_rate_limiter
+from app.core.config import Settings, get_settings
+from app.core.rate_limit import login_rate_limiter, reset_rate_limiters
 from app.integrations.splunk.client import SplunkClient
 from tests.conftest import auth_headers
 
@@ -209,3 +209,96 @@ def test_login_rate_limiting_and_sqli_parameterization(
             hit_429 = True
             break
     assert hit_429 is True
+
+
+def test_heavy_endpoint_rate_limiting_for_splunk_validation_and_simulation(
+    client: TestClient, seeded_users: Dict[str, str]
+) -> None:
+    eng_headers = auth_headers(client, "eng_user", seeded_users["engineer"])
+    analyst_headers = auth_headers(client, "analyst_user", seeded_users["analyst"])
+
+    assert client.post("/api/v1/detections/sync-repo", headers=eng_headers).status_code == 200
+    assert client.post("/api/v1/validations/seed-defaults", headers=eng_headers).status_code == 200
+    assert client.post("/api/v1/simulations/seed-defaults", headers=eng_headers).status_code == 200
+
+    tight_settings = client.app.dependency_overrides[get_settings]()  # type: ignore[attr-defined]
+    tight_settings = tight_settings.model_copy(
+        update={
+            "splunk_base_url": "https://splunk.lab.local:8089",
+            "splunk_token": "rate-limit-test-token",
+            "rate_limit_splunk_max_requests": 2,
+            "rate_limit_validation_max_requests": 2,
+            "rate_limit_simulation_max_requests": 2,
+        }
+    )
+    client.app.dependency_overrides[get_settings] = lambda: tight_settings  # type: ignore[attr-defined]
+
+    def splunk_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/services/data/indexes":
+            return httpx.Response(200, json={"entry": [{"name": "main", "content": {}}]})
+        if request.url.path == "/services/search/jobs" and request.method == "POST":
+            return httpx.Response(201, json={"sid": "sid-rl-1"})
+        if request.url.path == "/services/search/jobs/sid-rl-1":
+            return httpx.Response(
+                200, json={"entry": [{"content": {"isDone": True, "resultCount": 0}}]}
+            )
+        if request.url.path == "/services/search/jobs/sid-rl-1/results":
+            return httpx.Response(200, json={"results": []})
+        return httpx.Response(404)
+
+    mock_splunk = SplunkClient(
+        settings=tight_settings,
+        transport=httpx.MockTransport(splunk_handler),
+        poll_interval_seconds=0.0,
+    )
+    client.app.dependency_overrides[get_splunk_client] = lambda: mock_splunk  # type: ignore[attr-defined]
+    reset_rate_limiters()
+
+    # Splunk endpoint allows 2, rejects 3rd with 429
+    assert client.get("/api/v1/splunk/indexes", headers=analyst_headers).status_code == 200
+    assert client.get("/api/v1/splunk/indexes", headers=analyst_headers).status_code == 200
+    splunk_429 = client.get("/api/v1/splunk/indexes", headers=analyst_headers)
+    assert splunk_429.status_code == 429
+
+    # Validation execution allows 2, rejects 3rd with 429
+    assert (
+        client.post(
+            "/api/v1/validations/cases/TEST-WIN-001-POS/run", json={}, headers=analyst_headers
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/v1/validations/cases/TEST-WIN-001-POS/run", json={}, headers=analyst_headers
+        ).status_code
+        == 200
+    )
+    val_429 = client.post(
+        "/api/v1/validations/cases/TEST-WIN-001-POS/run", json={}, headers=analyst_headers
+    )
+    assert val_429.status_code == 429
+
+    # Simulation execution allows 2, rejects 3rd with 429
+    sim_body = {"execution_mode": "synthetic_preview", "confirm_execution": True}
+    assert (
+        client.post(
+            "/api/v1/simulations/scenarios/SIM-WIN-4625/run",
+            json=sim_body,
+            headers=analyst_headers,
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/v1/simulations/scenarios/SIM-WIN-4625/run",
+            json=sim_body,
+            headers=analyst_headers,
+        ).status_code
+        == 200
+    )
+    sim_429 = client.post(
+        "/api/v1/simulations/scenarios/SIM-WIN-4625/run",
+        json=sim_body,
+        headers=analyst_headers,
+    )
+    assert sim_429.status_code == 429

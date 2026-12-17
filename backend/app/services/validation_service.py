@@ -334,8 +334,21 @@ class ValidationService:
             )
 
         evidence: Dict[str, Any] = {"earliest_time": earliest, "latest_time": latest}
+        preflight_warnings: List[str] = []
+        inline_earliest_match = re.search(
+            r"\bearliest\s*=\s*([^\s|]+)", detection.spl_query, re.I
+        )
+        inline_earliest_val = inline_earliest_match.group(1) if inline_earliest_match else None
+        if inline_earliest_val:
+            evidence["inline_earliest_detected"] = inline_earliest_val
+            if inline_earliest_val != earliest:
+                preflight_warnings.append(
+                    f"Detection SPL embeds inline 'earliest={inline_earliest_val}', "
+                    f"which overrides requested earliest_time='{earliest}'."
+                )
+
         try:
-            # 1. Prerequisite telemetry presence check (prevents false negative PASS on empty SIEM)
+            # 1. Prerequisite telemetry & field-extraction pre-flight check
             if test_case.prerequisite_spl:
                 prereq_res = client.run_search(
                     spl_query=test_case.prerequisite_spl,
@@ -347,7 +360,24 @@ class ValidationService:
                 evidence["prerequisite_sid"] = prereq_res.sid
                 evidence["prerequisite_event_count"] = prereq_count
 
+                first_prereq = prereq_res.results[0] if prereq_res.results else {}
+                field_counts: Dict[str, int] = {}
+                if isinstance(first_prereq, dict):
+                    for key, label in (
+                        ("user_field_count", "user"),
+                        ("src_ip_field_count", "src_ip"),
+                    ):
+                        if key in first_prereq:
+                            try:
+                                field_counts[label] = int(first_prereq[key])
+                            except (TypeError, ValueError):
+                                pass
+                if field_counts:
+                    evidence["prerequisite_field_counts"] = field_counts
+
                 if prereq_count < test_case.min_prerequisite_events:
+                    if preflight_warnings:
+                        evidence["preflight_warnings"] = preflight_warnings
                     return self._persist_run(
                         run_id=run_id,
                         test_case=test_case,
@@ -372,11 +402,40 @@ class ValidationService:
                         actor_role=actor_role,
                     )
 
-            # 2. Execute detection rule against Splunk
-            inline_earliest = re.search(r"\bearliest\s*=\s*([^\s|]+)", detection.spl_query, re.I)
-            if inline_earliest:
-                evidence["inline_earliest_detected"] = inline_earliest.group(1)
+                if "user" in field_counts and field_counts["user"] == 0:
+                    if preflight_warnings:
+                        evidence["preflight_warnings"] = preflight_warnings
+                    return self._persist_run(
+                        run_id=run_id,
+                        test_case=test_case,
+                        detection_version=detection.version,
+                        observed_outcome="unknown",
+                        run_status="DATA_UNAVAILABLE",
+                        actual_behavior=(
+                            f"Found {prereq_count} raw EventCode=4625 event(s), but the "
+                            "required 'user' field extraction returned 0 populated values."
+                        ),
+                        failure_reason=(
+                            "Required 'user' field extraction is missing in Splunk "
+                            "(verify Splunk_TA_windows or Account_Name -> user field alias)."
+                        ),
+                        evidence=evidence,
+                        matched_count=0,
+                        duration_ms=round((time.monotonic() - start_mono) * 1000.0, 2),
+                        latency_seconds=None,
+                        splunk_sid=prereq_res.sid,
+                        executed_by=actor_username,
+                        executed_at=executed_at,
+                        actor_role=actor_role,
+                    )
 
+                if "src_ip" in field_counts and field_counts["src_ip"] == 0:
+                    preflight_warnings.append(
+                        "Field 'src_ip' is not extracted on matching EventCode=4625 events; "
+                        "SENTINELX-WIN-001 will fall back to source_ip='unknown'."
+                    )
+
+            # 2. Execute detection rule against Splunk
             det_res = client.run_search(
                 spl_query=detection.spl_query,
                 earliest_time=earliest,
@@ -387,10 +446,23 @@ class ValidationService:
             evidence["scan_count"] = det_res.scan_count
             evidence["event_count"] = det_res.event_count
             evidence["sample_results"] = det_res.results[:5]
+            if preflight_warnings:
+                evidence["preflight_warnings"] = preflight_warnings
 
             eval_status, observed, actual_behavior, failure_reason = evaluate_test_outcome(
                 test_case, det_res
             )
+            if (
+                eval_status == "FAIL"
+                and det_res.result_count == 0
+                and inline_earliest_val
+                and inline_earliest_val != earliest
+                and failure_reason
+            ):
+                failure_reason = (
+                    f"{failure_reason} (Note: rule embeds inline 'earliest={inline_earliest_val}' "
+                    f"while test ran with earliest_time='{earliest}'.)"
+                )
             latency = _compute_latency_seconds(det_res.results, executed_at)
 
             return self._persist_run(
@@ -543,6 +615,11 @@ class ValidationService:
         has_lin001 = self.detection_repo.get_by_detection_id("SENTINELX-LIN-001") is not None
         defaults: List[TestCaseCreate] = []
         if has_win001:
+            win001_prereq_spl = (
+                'index=* source="WinEventLog:Security" EventCode=4625 '
+                "| stats count, count(user) as user_field_count, "
+                "count(src_ip) as src_ip_field_count"
+            )
             defaults.extend(
                 [
                     TestCaseCreate(
@@ -554,10 +631,11 @@ class ValidationService:
                             "(Event ID 4625) for the same host, target user, and source IP "
                             "within 5 minutes."
                         ),
-                        prerequisites="Windows Security Event ID 4625 (>=3 events) in last 5m.",
-                        prerequisite_spl=(
-                            'index=* source="WinEventLog:Security" EventCode=4625 | stats count'
+                        prerequisites=(
+                            "Windows Security Event ID 4625 (>=3 events) with extracted 'user' "
+                            "field in last 5m."
                         ),
+                        prerequisite_spl=win001_prereq_spl,
                         min_prerequisite_events=3,
                         expected_behavior="Detection returns at least 1 match with severity=high.",
                         expected_alert_outcome="should_trigger",
@@ -575,10 +653,11 @@ class ValidationService:
                             "Negative false-positive test: fewer than 3 failed login attempts "
                             "(1-2 events) in 5 minutes must not trigger the brute-force alert."
                         ),
-                        prerequisites="1 or 2 Windows Event ID 4625 events present in last 5m.",
-                        prerequisite_spl=(
-                            'index=* source="WinEventLog:Security" EventCode=4625 | stats count'
+                        prerequisites=(
+                            "1 or 2 Windows Event ID 4625 events with extracted 'user' field "
+                            "present in last 5m."
                         ),
+                        prerequisite_spl=win001_prereq_spl,
                         min_prerequisite_events=1,
                         expected_behavior="Detection returns 0 matching rows.",
                         expected_alert_outcome="should_not_trigger",
@@ -595,15 +674,17 @@ class ValidationService:
                             "Boundary test: exact threshold of 3 failed logins within 5 minutes "
                             "triggers."
                         ),
-                        prerequisites="Exactly 3 Event ID 4625 events within 5 minutes.",
-                        prerequisite_spl=(
-                            'index=* source="WinEventLog:Security" EventCode=4625 | stats count'
+                        prerequisites=(
+                            "Exactly 3 Event ID 4625 events with extracted 'user' field "
+                            "within 5 minutes."
                         ),
+                        prerequisite_spl=win001_prereq_spl,
                         min_prerequisite_events=3,
                         expected_behavior="Detection triggers at failed_attempts >= 3.",
                         expected_alert_outcome="should_trigger",
                         min_matches=1,
                         expected_severity="high",
+                        expected_fields=["host", "target_user", "source_ip", "failed_attempts"],
                         earliest_time="-5m",
                         latest_time="now",
                     ),

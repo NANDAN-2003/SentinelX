@@ -415,3 +415,107 @@ def test_events_keyword_search_quotes_query_safely(
     assert resp.status_code == 200
     assert resp.json()["result_count"] == 1
     assert "SentinelX_Test" in captured_search["spl"]
+
+
+def test_splunk_preflight_checks_for_win001(
+    client: TestClient, seeded_users: Dict[str, str]
+) -> None:
+    eng_headers = auth_headers(client, "eng_user", seeded_users["engineer"])
+    analyst_headers = auth_headers(client, "analyst_user", seeded_users["analyst"])
+    assert client.post("/api/v1/detections/sync-repo", headers=eng_headers).status_code == 200
+
+    # 1. Missing 'user' field extraction + wider window (-24h vs inline -5m) -> not_ready
+    def missing_user_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/services/server/info":
+            return httpx.Response(
+                200, json={"entry": [{"content": {"version": "9.3.1", "serverName": "lab"}}]}
+            )
+        if request.url.path == "/services/data/indexes/main":
+            return httpx.Response(200, json={"entry": [{"name": "main"}]})
+        if request.url.path == "/services/search/jobs" and request.method == "POST":
+            return httpx.Response(201, json={"sid": "sid-pf-1"})
+        if request.url.path == "/services/search/jobs/sid-pf-1":
+            return httpx.Response(
+                200, json={"entry": [{"content": {"isDone": True, "resultCount": 1}}]}
+            )
+        if request.url.path == "/services/search/jobs/sid-pf-1/results":
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {
+                            "event_count": "4",
+                            "user_count": "0",
+                            "account_name_count": "4",
+                            "src_ip_count": "0",
+                            "source_network_address_count": "4",
+                            "host_count": "1",
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    _override_splunk(client, missing_user_handler, _splunk_settings())
+    pf_bad = client.get(
+        "/api/v1/splunk/detections/SENTINELX-WIN-001/preflight",
+        params={"earliest_time": "-24h"},
+        headers=analyst_headers,
+    )
+    assert pf_bad.status_code == 200
+    bad_body = pf_bad.json()
+    assert bad_body["status"] == "not_ready"
+    assert bad_body["telemetry_present"] is True
+    assert bad_body["event_count"] == 4
+    assert bad_body["inline_earliest"] == "-5m"
+    checks_by_name = {c["name"]: c for c in bad_body["checks"]}
+    assert checks_by_name["field_extraction_user"]["status"] == "fail"
+    assert checks_by_name["field_extraction_src_ip"]["status"] == "warn"
+    assert checks_by_name["time_window"]["status"] == "warn"
+
+    # 2. Healthy telemetry and extracted fields within -5m -> warnings only (index=*)
+    def ready_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/services/server/info":
+            return httpx.Response(
+                200, json={"entry": [{"content": {"version": "9.3.1", "serverName": "lab"}}]}
+            )
+        if request.url.path == "/services/data/indexes/main":
+            return httpx.Response(200, json={"entry": [{"name": "main"}]})
+        if request.url.path == "/services/search/jobs" and request.method == "POST":
+            return httpx.Response(201, json={"sid": "sid-pf-2"})
+        if request.url.path == "/services/search/jobs/sid-pf-2":
+            return httpx.Response(
+                200, json={"entry": [{"content": {"isDone": True, "resultCount": 1}}]}
+            )
+        if request.url.path == "/services/search/jobs/sid-pf-2/results":
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {
+                            "event_count": "5",
+                            "user_count": "5",
+                            "account_name_count": "5",
+                            "src_ip_count": "5",
+                            "source_network_address_count": "5",
+                            "host_count": "1",
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    _override_splunk(client, ready_handler, _splunk_settings())
+    pf_ok = client.get(
+        "/api/v1/splunk/detections/SENTINELX-WIN-001/preflight",
+        params={"earliest_time": "-5m"},
+        headers=analyst_headers,
+    )
+    assert pf_ok.status_code == 200
+    ok_body = pf_ok.json()
+    assert ok_body["status"] == "warnings"  # index=* warning
+    ok_checks = {c["name"]: c for c in ok_body["checks"]}
+    assert ok_checks["telemetry_presence"]["status"] == "pass"
+    assert ok_checks["field_extraction_user"]["status"] == "pass"
+    assert ok_checks["field_extraction_src_ip"]["status"] == "pass"
+    assert ok_checks["time_window"]["status"] == "pass"

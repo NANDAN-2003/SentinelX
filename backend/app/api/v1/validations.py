@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.splunk import get_splunk_client
 from app.core.deps import get_current_user, require_roles
+from app.core.rate_limit import heavy_rate_limit
 from app.db.session import get_db
 from app.integrations.splunk.client import SplunkClient
 from app.models.user import User
@@ -75,6 +76,7 @@ def execute_test_case(
     db: Session = Depends(get_db),
     client: SplunkClient = Depends(get_splunk_client),
     current_user: User = Depends(require_roles(*RUNNER_ROLES)),
+    _rate_limit: None = Depends(heavy_rate_limit("validation")),
 ) -> TestRunResponse:
     """Execute a detection validation test case against Splunk Enterprise."""
     row = ValidationService(db).execute_test_case(

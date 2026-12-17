@@ -8,14 +8,16 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ value }) => {
   const normalized = value.trim();
   const lower = normalized.toLowerCase();
   let cls = "badge-muted";
-  if (["pass", "connected", "enabled", "approved", "low", "resolved", "closed"].includes(lower)) {
+  if (["pass", "ready", "connected", "enabled", "approved", "low", "resolved", "closed"].includes(lower)) {
     cls = "badge-pass";
   } else if (
-    ["fail", "critical", "high", "unreachable", "auth_failed", "rejected", "blocked"].includes(lower)
+    ["fail", "not_ready", "critical", "high", "unreachable", "auth_failed", "rejected", "blocked"].includes(lower)
   ) {
     cls = "badge-fail";
   } else if (
     [
+      "warn",
+      "warnings",
       "medium",
       "pending_approval",
       "data_unavailable",

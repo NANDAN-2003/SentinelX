@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60
     rate_limit_login_max_attempts: int = 20
     rate_limit_login_window_seconds: int = 60
+    rate_limit_splunk_max_requests: int = 30
+    rate_limit_splunk_window_seconds: int = 60
+    rate_limit_validation_max_requests: int = 20
+    rate_limit_validation_window_seconds: int = 60
+    rate_limit_simulation_max_requests: int = 20
+    rate_limit_simulation_window_seconds: int = 60
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 

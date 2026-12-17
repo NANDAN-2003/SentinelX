@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.deps import get_current_user, require_roles
+from app.core.rate_limit import heavy_rate_limit
 from app.db.session import get_db
 from app.integrations.splunk.client import SplunkClient
 from app.models.user import User
@@ -17,6 +18,7 @@ from app.schemas.splunk import (
     SplunkDetectionRunRequest,
     SplunkHealthResponse,
     SplunkIndexesResponse,
+    SplunkPreflightResponse,
     SplunkSearchExecutionResponse,
 )
 from app.services.splunk_service import SplunkService
@@ -50,11 +52,33 @@ def run_detection_in_splunk(
     settings: Settings = Depends(get_settings),
     client: SplunkClient = Depends(get_splunk_client),
     current_user: User = Depends(require_roles(*ANALYST_ROLES)),
+    _rate_limit: None = Depends(heavy_rate_limit("splunk")),
 ) -> SplunkSearchExecutionResponse:
     """Execute an approved stored detection in Splunk Enterprise."""
     return SplunkService(db, settings, client).run_approved_detection(
         detection_id=detection_id,
         request=payload,
+        actor_username=current_user.username,
+        actor_role=current_user.role,
+    )
+
+
+@router.get("/detections/{detection_id}/preflight", response_model=SplunkPreflightResponse)
+def preflight_detection_in_splunk(
+    detection_id: str,
+    earliest_time: str = Query(default="-15m", max_length=64),
+    latest_time: str = Query(default="now", max_length=64),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    client: SplunkClient = Depends(get_splunk_client),
+    current_user: User = Depends(require_roles(*ANALYST_ROLES)),
+    _rate_limit: None = Depends(heavy_rate_limit("splunk")),
+) -> SplunkPreflightResponse:
+    """Run Splunk connectivity, time-window, telemetry, and field pre-flight checks."""
+    return SplunkService(db, settings, client).preflight_detection(
+        detection_id=detection_id,
+        earliest_time=earliest_time,
+        latest_time=latest_time,
         actor_username=current_user.username,
         actor_role=current_user.role,
     )
@@ -76,6 +100,7 @@ def retrieve_security_events(
     settings: Settings = Depends(get_settings),
     client: SplunkClient = Depends(get_splunk_client),
     current_user: User = Depends(require_roles(*ANALYST_ROLES)),
+    _rate_limit: None = Depends(heavy_rate_limit("splunk")),
 ) -> SplunkSearchExecutionResponse:
     """Retrieve security events from Splunk using safe parameterized filters."""
     return SplunkService(db, settings, client).search_security_events(
@@ -101,6 +126,7 @@ def list_splunk_indexes(
     settings: Settings = Depends(get_settings),
     client: SplunkClient = Depends(get_splunk_client),
     _user: User = Depends(require_roles(*ANALYST_ROLES)),
+    _rate_limit: None = Depends(heavy_rate_limit("splunk")),
 ) -> SplunkIndexesResponse:
     """List available Splunk indexes and event counts."""
     return SplunkService(db, settings, client).list_indexes(include_internal=include_internal)
@@ -113,6 +139,7 @@ def list_triggered_alerts(
     settings: Settings = Depends(get_settings),
     client: SplunkClient = Depends(get_splunk_client),
     _user: User = Depends(require_roles(*ANALYST_ROLES)),
+    _rate_limit: None = Depends(heavy_rate_limit("splunk")),
 ) -> SplunkAlertsListResponse:
     """Retrieve triggered Splunk alerts where available."""
     return SplunkService(db, settings, client).list_triggered_alerts(limit=limit)

@@ -289,7 +289,7 @@ export const ValidationsPage: React.FC = () => {
             {cases.length === 0 ? (
               <EmptyState
                 title="No Test Cases Defined"
-                description="Sync detections first, then click 'Seed SENTINELX-WIN-001 Tests' to create positive, negative, and boundary tests."
+                description="Sync detections first, then click 'Seed Default Tests' to create positive, negative, and boundary tests."
               />
             ) : (
               <div className="table-wrap">

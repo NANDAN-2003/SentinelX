@@ -8,9 +8,9 @@ SentinelX is designed as a security-focused SOC workbench for local/lab deployme
 
 | Control Area | Implementation |
 | --- | --- |
-| **Authentication** | Local username/password authentication with Argon2 hashing (`pwdlib`) and signed HS256 JWT bearer tokens (`PyJWT`). No hardcoded credentials; `JWT_SECRET_KEY` is required in `APP_ENV=production`. |
+| **Authentication** | Local username/password authentication with Argon2 hashing (`pwdlib`), signed HS256 JWT bearer tokens (`PyJWT`) with unique `jti` claims, and persisted token revocation on `POST /api/v1/auth/logout`. No hardcoded credentials; `JWT_SECRET_KEY` is required in `APP_ENV=production`. |
 | **RBAC** | 4 roles (`admin`, `detection_engineer`, `analyst`, `viewer`) enforced on API dependencies via `require_roles(...)`. |
-| **Rate Limiting** | In-memory sliding-window rate limiter on `POST /api/v1/auth/login` (`HTTP 429` after configurable threshold). |
+| **Rate Limiting** | In-memory sliding-window rate limiters on `POST /api/v1/auth/login` as well as heavy Splunk (`/api/v1/splunk/*`), validation (`/api/v1/validations/cases/*/run`), and simulation (`/api/v1/simulations/scenarios/*/run`) endpoints (`HTTP 429` after configurable thresholds). |
 | **Secret Management** | Splunk API tokens, passwords, and HEC tokens live in `.env` (excluded by `.gitignore`), are redacted by `redact_dict` before audit logging, and are never returned to API clients or the frontend. |
 | **TLS Hygiene** | `SPLUNK_VERIFY_TLS=true` and `SPLUNK_HEC_VERIFY_TLS=true` by default, with `SPLUNK_CA_BUNDLE` support for lab CA certificates. |
 | **SPL Injection & Abuse Guard** | Unauthenticated users cannot run searches. Arbitrary raw SPL is not exposed on event queries (`build_safe_event_search` uses strict regex validation and literal escaping). Dangerous SPL commands (`\| delete`, `\| script`, `\| run`, `\| outputlookup`, `\| outputcsv`, `\| collect`, `\| sendemail`, `\| rest`, `\| savedsearch`) are blocked. |
@@ -39,5 +39,5 @@ SentinelX is designed as a security-focused SOC workbench for local/lab deployme
 
 1. **In-Memory Rate Limiter:** Chosen over Redis to keep local Windows setup simple. Trade-off: counters reset on server restart and do not share state across multiple worker processes.
 2. **SQLite Local Storage:** Ideal for single-node local SOC engineering; for multi-analyst production use, migrate `DATABASE_URL` to PostgreSQL.
-3. **JWT Bearer Tokens (Stateless):** Short-lived tokens (`ACCESS_TOKEN_EXPIRE_MINUTES=60`) avoid server-side session storage complexity; trade-off: immediate per-token revocation before expiry is not implemented in the local prototype.
+3. **JWT Bearer Tokens with Revocation Blocklist:** Short-lived tokens (`ACCESS_TOKEN_EXPIRE_MINUTES=60`) carry a unique `jti` claim; `POST /api/v1/auth/logout` persists the `jti` in SQLite (`revoked_tokens`) until expiry so logged-out tokens are immediately rejected with `401`.
 4. **Local Network Deployment:** Intended to run bound to `127.0.0.1` or behind a TLS-terminating reverse proxy if exposed on a lab LAN.

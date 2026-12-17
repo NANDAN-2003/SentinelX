@@ -15,7 +15,7 @@ os.environ.setdefault("APP_ENV", "testing")
 os.environ.setdefault("JWT_SECRET_KEY", "test-only-ephemeral-secret-key-for-pytest-suite-123456")
 
 from app.core.config import Settings, get_settings  # noqa: E402
-from app.core.rate_limit import login_rate_limiter  # noqa: E402
+from app.core.rate_limit import reset_rate_limiters  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.session import build_engine, get_db  # noqa: E402
 from app.main import create_app  # noqa: E402
@@ -56,7 +56,7 @@ def db_session(test_settings: Settings) -> Generator[Session, None, None]:
 
 @pytest.fixture()
 def client(db_session: Session, test_settings: Settings) -> Generator[TestClient, None, None]:
-    login_rate_limiter.reset()
+    reset_rate_limiters()
     app = create_app()
     app.dependency_overrides[get_db] = lambda: db_session
     app.dependency_overrides[get_settings] = lambda: test_settings

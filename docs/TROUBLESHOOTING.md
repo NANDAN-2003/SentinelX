@@ -42,7 +42,7 @@
 
 ## 3. Frontend Issues
 
-- **API Calls Fail in `npm run dev`:** Ensure the FastAPI backend is running on `127.0.0.1:8000` (Vite proxies `/api/*` to `http://127.0.0.1:8000` in `vite.config.ts`).
+- **API Calls Fail in `npm run dev`:** Ensure the FastAPI backend is running on `127.0.0.1:8001` (Vite proxies `/api/*` to `http://127.0.0.1:8001` by default in `vite.config.ts`, configurable via `VITE_BACKEND_URL`).
 - **Session Logged Out After Page Reload or 401:** JWT tokens are stored in `sessionStorage` and cleared automatically on `401`. Sign in again via the Login page.
 
 ---

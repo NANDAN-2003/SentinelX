@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
@@ -12,19 +12,22 @@ from app.core.security import (
     VALID_ROLES,
     create_access_token,
     hash_password,
+    token_expiry_from_claim,
     verify_password,
 )
 from app.models.user import User
+from app.repositories.revoked_token_repo import RevokedTokenRepository
 from app.repositories.user_repo import UserRepository
-from app.schemas.auth import TokenResponse, UserCreateRequest
+from app.schemas.auth import LogoutResponse, TokenResponse, UserCreateRequest
 from app.services.audit_service import AuditService
 
 
 class AuthService:
-    """Handles login, token issuance, and user provisioning."""
+    """Handles login, token issuance, revocation, and user provisioning."""
 
     def __init__(self, db: Session, settings: Settings) -> None:
         self.repo = UserRepository(db)
+        self.revoked_repo = RevokedTokenRepository(db)
         self.audit = AuditService(db)
         self.settings = settings
 
@@ -69,6 +72,22 @@ class AuthService:
             access_token=token,
             expires_in_minutes=self.settings.access_token_expire_minutes,
         )
+
+    def logout_token(self, jti: str, exp_claim: Any, user: User) -> LogoutResponse:
+        """Revoke the current JWT access token by persisting its jti in the blocklist."""
+        expires_at = token_expiry_from_claim(
+            exp_claim, fallback_minutes=self.settings.access_token_expire_minutes
+        )
+        self.revoked_repo.revoke(jti=jti, username=user.username, expires_at=expires_at)
+        self.audit.record(
+            actor_username=user.username,
+            actor_role=user.role,
+            action="auth.logout",
+            resource_type="session",
+            resource_id=jti,
+            outcome="success",
+        )
+        return LogoutResponse()
 
     def create_user(
         self,

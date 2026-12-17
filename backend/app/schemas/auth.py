@@ -21,6 +21,11 @@ class TokenResponse(BaseModel):
     expires_in_minutes: int
 
 
+class LogoutResponse(BaseModel):
+    message: str = "Logged out successfully."
+    revoked: bool = True
+
+
 class UserCreateRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9._-]+$")
     email: str = Field(..., min_length=5, max_length=255)

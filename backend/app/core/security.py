@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
@@ -30,15 +31,29 @@ def create_access_token(
     algorithm: str = "HS256",
     expires_minutes: int = 60,
 ) -> str:
-    """Generate a signed JWT access token."""
+    """Generate a signed JWT access token with a unique jti for revocation support."""
     now = datetime.now(timezone.utc)
     payload: Dict[str, Any] = {
         "sub": subject,
         "role": role,
+        "jti": uuid.uuid4().hex,
         "iat": now,
         "exp": now + timedelta(minutes=expires_minutes),
     }
     return jwt.encode(payload, secret_key, algorithm=algorithm)
+
+
+def token_expiry_from_claim(exp_claim: Any, fallback_minutes: int = 60) -> datetime:
+    """Convert a JWT 'exp' claim (epoch seconds or datetime) into a UTC datetime."""
+    if isinstance(exp_claim, (int, float)):
+        return datetime.fromtimestamp(float(exp_claim), tz=timezone.utc)
+    if isinstance(exp_claim, datetime):
+        return (
+            exp_claim.replace(tzinfo=timezone.utc)
+            if exp_claim.tzinfo is None
+            else exp_claim.astimezone(timezone.utc)
+        )
+    return datetime.now(timezone.utc) + timedelta(minutes=fallback_minutes)
 
 
 def decode_access_token(

@@ -242,3 +242,42 @@ def test_unsafe_prerequisite_spl_is_rejected(
     }
     resp = client.post("/api/v1/validations/cases", json=bad_case, headers=eng_headers)
     assert resp.status_code == 422
+
+
+def test_win001_preflight_missing_user_field_returns_data_unavailable(
+    client: TestClient, seeded_users: Dict[str, str]
+) -> None:
+    eng_headers = auth_headers(client, "eng_user", seeded_users["engineer"])
+    analyst_headers = auth_headers(client, "analyst_user", seeded_users["analyst"])
+
+    assert client.post("/api/v1/detections/sync-repo", headers=eng_headers).status_code == 200
+    assert client.post("/api/v1/validations/seed-defaults", headers=eng_headers).status_code == 200
+
+    _set_mock(
+        client,
+        _mock_search_sequence(
+            [
+                {
+                    "results": [
+                        {
+                            "count": "5",
+                            "user_field_count": "0",
+                            "src_ip_field_count": "0",
+                        }
+                    ]
+                }
+            ]
+        ),
+    )
+    resp = client.post(
+        "/api/v1/validations/cases/TEST-WIN-001-POS/run",
+        json={"earliest_time": "-24h"},
+        headers=analyst_headers,
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "DATA_UNAVAILABLE"
+    assert "user" in (body["failure_reason"] or "").lower()
+    assert body["evidence"]["inline_earliest_detected"] == "-5m"
+    assert body["evidence"]["prerequisite_field_counts"] == {"user": 0, "src_ip": 0}
+    assert any("-5m" in w for w in body["evidence"].get("preflight_warnings", []))

@@ -74,3 +74,28 @@ def test_secret_redaction_strips_sensitive_fields() -> None:
     assert sanitized["password"] == "[REDACTED]"
     assert sanitized["nested"]["splunk_token"] == "[REDACTED]"
     assert sanitized["nested"]["index"] == "main"
+
+
+def test_logout_revokes_token_via_jti_blocklist(
+    client: TestClient, seeded_users: Dict[str, str]
+) -> None:
+    first_headers = auth_headers(client, "analyst_user", seeded_users["analyst"])
+    assert client.get("/api/v1/auth/me", headers=first_headers).status_code == 200
+
+    logout_resp = client.post("/api/v1/auth/logout", headers=first_headers)
+    assert logout_resp.status_code == 200
+    assert logout_resp.json()["revoked"] is True
+
+    # Revoked token is immediately rejected before expiry
+    assert client.get("/api/v1/auth/me", headers=first_headers).status_code == 401
+    assert client.post("/api/v1/auth/logout", headers=first_headers).status_code == 401
+
+    # New login gets a fresh jti and succeeds
+    second_headers = auth_headers(client, "analyst_user", seeded_users["analyst"])
+    assert client.get("/api/v1/auth/me", headers=second_headers).status_code == 200
+
+    logs = client.get(
+        "/api/v1/audit-logs", params={"action": "auth.logout"}, headers=second_headers
+    )
+    assert logs.status_code == 200
+    assert len(logs.json()) >= 1

@@ -41,4 +41,5 @@ def test_alembic_upgrade_creates_expected_tables(tmp_path: Path) -> None:
         "incident_evidence",
         "correlation_groups",
         "response_simulations",
+        "revoked_tokens",
     }.issubset(tables)

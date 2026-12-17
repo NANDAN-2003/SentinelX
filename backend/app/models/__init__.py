@@ -11,6 +11,7 @@ from app.models.incident import (
 )
 from app.models.mitre import MitreMapping
 from app.models.response_sim import ResponseSimulation
+from app.models.revoked_token import RevokedToken
 from app.models.simulation import SimulationRun, SimulationScenario
 from app.models.user import User
 from app.models.validation import DetectionTestCase, DetectionTestRun
@@ -28,6 +29,7 @@ __all__ = [
     "IncidentNote",
     "MitreMapping",
     "ResponseSimulation",
+    "RevokedToken",
     "SimulationRun",
     "SimulationScenario",
     "User",

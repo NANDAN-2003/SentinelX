@@ -1,6 +1,6 @@
 # SentinelX — Windows Local Setup & Verification Guide
 
-This guide covers local development on Windows PowerShell for the **Phase 1 Backend & Detection Registry**.
+This guide covers local development on Windows PowerShell for the **SentinelX Backend & Frontend**.
 
 ---
 
@@ -109,16 +109,16 @@ ruff check app tests
 
 ```powershell
 # 1. Health check
-Invoke-RestMethod http://127.0.0.1:8000/api/v1/health
+Invoke-RestMethod http://127.0.0.1:8001/api/v1/health
 
 # 2. Login and store bearer token
 $loginBody = @{ username = "admin"; password = "<YOUR_PASSWORD>" } | ConvertTo-Json
-$token = (Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/v1/auth/login -ContentType "application/json" -Body $loginBody).access_token
+$token = (Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8001/api/v1/auth/login -ContentType "application/json" -Body $loginBody).access_token
 $headers = @{ Authorization = "Bearer $token" }
 
 # 3. List synced detections (should include SENTINELX-WIN-001)
-Invoke-RestMethod -Headers $headers http://127.0.0.1:8000/api/v1/detections
+Invoke-RestMethod -Headers $headers http://127.0.0.1:8001/api/v1/detections
 
 # 4. Inspect MITRE ATT&CK coverage
-Invoke-RestMethod -Headers $headers http://127.0.0.1:8000/api/v1/mitre/coverage
+Invoke-RestMethod -Headers $headers http://127.0.0.1:8001/api/v1/mitre/coverage
 ```

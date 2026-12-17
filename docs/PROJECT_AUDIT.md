@@ -1,9 +1,27 @@
 # SentinelX — Project Audit
 
+> [!NOTE]
+> **Current Implementation Status (Updated 2026-12-17): Phases 1–8 Complete**
+>
+> The audit below preserves the **original pre-implementation baseline (2026-12-10)** for historical traceability. Since that initial audit, **Phases 1–8** of [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) have been completed:
+> - **Phase 1 (Backend Core & Registry):** FastAPI, SQLAlchemy 2.x, SQLite + Alembic migrations, Argon2/JWT auth with RBAC (`admin`, `detection_engineer`, `analyst`, `viewer`), detection CRUD/versioning/import/export, MITRE ATT&CK CSV sync, and `audit_logs`.
+> - **Phase 2 (Splunk REST Integration):** TLS-verified `:8089` client, `/api/v1/splunk/*` health, index, event, alert, and approved detection execution endpoints, plus SPL safety guardrails (`spl_guard.py`).
+> - **Phase 3 (Validation Engine):** Structured test cases & runs with 5-state taxonomy (`PASS`, `FAIL`, `DATA_UNAVAILABLE`, `SPLUNK_UNREACHABLE`, `EXECUTION_ERROR`), prerequisite checks, latency tracking, and Markdown report exports.
+> - **Phase 4 (Controlled Simulations):** Safe synthetic replay & optional Splunk HEC (`:8088`) client with confirmation gates, privileged-account blocks, and `sentinelx_simulated=true` tagging.
+> - **Phase 5 (Incidents, Correlation & Timeline):** Incident management, Splunk alert ingestion, multi-signal explainable correlation, and 3-timestamp chronological timelines.
+> - **Phase 6 (Response Simulator & Security Hardening):** Dual-control approval-gated simulated containment actions, sliding-window rate limiting, and [SECURITY.md](SECURITY.md).
+> - **Phase 7 (SOC Web UI):** React + TypeScript + Vite dark-theme dashboard and pages (`Dashboard`, `Detections`, `Validation Engine`, `Simulations`, `Incidents`, `MITRE ATT&CK`, `Splunk & Audit`).
+> - **Phase 8 (Expansion, Docs & CI):** 8 Windows/Linux SPL detections in `detections/`, MITRE mappings, Windows/Splunk/testing runbooks, and GitHub Actions CI (`.github/workflows/ci.yml`).
+> - **Post-Phase-8 Hardening:** JWT `jti` logout revocation blocklist (`POST /api/v1/auth/logout`), rate limiting on heavy Splunk/validation/simulation endpoints, and explicit Splunk pre-flight checks for `SENTINELX-WIN-001`.
+
+---
+
+## Historical Baseline Audit (2026-12-10)
+
 **Audit Date:** 2026-12-10  
 **Repository Root:** `d:\projects\SentinelX`  
 **Git Branch / Head:** `master` @ `eace9d8` (*Initial commit: SentinelX project setup and first Windows detection*)  
-**Working Tree Status:** Modified (uncommitted additions in `docs/detection-test-reports/windows-bruteforce-test.md`)
+**Working Tree Status:** Initial baseline snapshot (prior to Phases 1–8 implementation)
 
 ---
 
