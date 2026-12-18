@@ -461,15 +461,26 @@ tr:hover td {
   align-items: center;
   justify-content: center;
   padding: 24px;
+  background-image: linear-gradient(
+      rgba(8, 13, 23, 0.62),
+      rgba(8, 13, 23, 0.78)
+    ),
+    url("../assets/soc-login-bg.jpg");
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
 }
 
 .login-card {
   width: 100%;
   max-width: 400px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
+  background: rgba(17, 24, 39, 0.86);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(56, 189, 248, 0.28);
   border-radius: 10px;
   padding: 28px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
 }
 
 @media (max-width: 900px) {
