@@ -23,7 +23,17 @@ def _resolve_env_files() -> tuple[str, ...]:
     return tuple(str(path) for path in candidates if path.exists())
 
 
+def _normalize_postgres_scheme(url: str) -> str:
+    if url.startswith("postgres://"):
+        return "postgresql://" + url[len("postgres://") :]
+    return url
+
+
 def _default_database_url() -> str:
+    for env_key in ("DATABASE_URL", "POSTGRES_URL"):
+        candidate = (os.environ.get(env_key) or "").strip()
+        if candidate:
+            return _normalize_postgres_scheme(candidate)
     if os.environ.get("VERCEL") and not os.access(BACKEND_DIR, os.W_OK):
         return "sqlite:////tmp/sentinelx.db"
     return f"sqlite:///{(BACKEND_DIR / 'sentinelx.db').as_posix()}"
@@ -87,6 +97,14 @@ class Settings(BaseSettings):
     splunk_hec_tls_check_hostname: bool = True
     splunk_hec_ca_bundle: str = ""
     splunk_simulation_index: str = "sentinelx_sim"
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _validate_database_url(cls, value: Optional[str]) -> str:
+        raw = (value or "").strip()
+        if not raw:
+            return _default_database_url()
+        return _normalize_postgres_scheme(raw)
 
     @field_validator("jwt_secret_key", mode="before")
     @classmethod
