@@ -519,3 +519,34 @@ def test_splunk_preflight_checks_for_win001(
     assert ok_checks["field_extraction_user"]["status"] == "pass"
     assert ok_checks["field_extraction_src_ip"]["status"] == "pass"
     assert ok_checks["time_window"]["status"] == "pass"
+
+
+def test_tls_ca_bundle_and_check_hostname_toggle(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pathlib import Path as _Path
+
+    monkeypatch.delenv("SSLKEYLOGFILE", raising=False)
+    repo_root = _Path(__file__).resolve().parents[2]
+    ca_pem = repo_root / "secrets" / "splunk-ca.pem"
+    if not ca_pem.is_file():
+        pytest.skip("secrets/splunk-ca.pem not present")
+
+    strict_cfg = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        app_env="testing",
+        jwt_secret_key="pytest-secret-key-with-sufficient-entropy-0987654321",
+        splunk_base_url="https://localhost:8089",
+        splunk_token="tok",
+        splunk_verify_tls=True,
+        splunk_tls_check_hostname=True,
+        splunk_ca_bundle="../secrets/splunk-ca.pem",
+    )
+    strict_ctx = SplunkClient(settings=strict_cfg)._resolve_verify_option()
+    assert isinstance(strict_ctx, ssl.SSLContext)
+    assert strict_ctx.verify_mode == ssl.CERT_REQUIRED
+    assert strict_ctx.check_hostname is True
+
+    lab_cfg = strict_cfg.model_copy(update={"splunk_tls_check_hostname": False})
+    lab_ctx = SplunkClient(settings=lab_cfg)._resolve_verify_option()
+    assert isinstance(lab_ctx, ssl.SSLContext)
+    assert lab_ctx.verify_mode == ssl.CERT_REQUIRED
+    assert lab_ctx.check_hostname is False

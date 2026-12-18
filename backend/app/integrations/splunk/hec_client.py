@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import ssl
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
 import httpx
 
 from app.core.config import Settings
-from app.integrations.splunk.client import sanitize_base_url
+from app.integrations.splunk.client import resolve_ssl_verify_option, sanitize_base_url
 from app.integrations.splunk.exceptions import (
     SplunkAuthError,
     SplunkConfigError,
@@ -32,24 +31,12 @@ class SplunkHecClient:
         self.transport = transport
 
     def _resolve_verify_option(self) -> Union[bool, ssl.SSLContext]:
-        ca_bundle = (self.settings.splunk_hec_ca_bundle or "").strip()
-        if ca_bundle:
-            ca_path = Path(ca_bundle)
-            try:
-                exists = ca_path.is_file()
-            except OSError as exc:
-                raise SplunkConfigError(
-                    f"Cannot access configured SPLUNK_HEC_CA_BUNDLE: {exc}"
-                ) from exc
-            if not exists:
-                raise SplunkConfigError("Configured SPLUNK_HEC_CA_BUNDLE file does not exist.")
-            try:
-                return ssl.create_default_context(cafile=str(ca_path))
-            except (ssl.SSLError, OSError, ValueError) as exc:
-                raise SplunkTLSError(
-                    f"Failed to load SPLUNK_HEC_CA_BUNDLE certificate: {exc}"
-                ) from exc
-        return self.settings.splunk_hec_verify_tls
+        return resolve_ssl_verify_option(
+            verify_tls=self.settings.splunk_hec_verify_tls,
+            check_hostname=self.settings.splunk_hec_tls_check_hostname,
+            ca_bundle=self.settings.splunk_hec_ca_bundle,
+            bundle_label="SPLUNK_HEC_CA_BUNDLE",
+        )
 
     def send_synthetic_events(
         self,

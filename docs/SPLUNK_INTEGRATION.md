@@ -11,8 +11,9 @@ SentinelX integrates with **Splunk Enterprise** over the Splunk REST API (`:8089
    - In Splunk Web, go to **Settings -> Tokens** and create a dedicated token for SentinelX with least-privilege capabilities (`search`, `list_inputs` / index read access, and `list_alerts` if reading fired alerts).
    - Alternatively, create a dedicated Splunk service account with a strong password and set `SPLUNK_AUTH_METHOD=basic`.
 3. **TLS Certificate (Recommended):**
-   - `SPLUNK_VERIFY_TLS=true` is enabled by default.
+   - `SPLUNK_VERIFY_TLS=true` and `SPLUNK_TLS_CHECK_HOSTNAME=true` are enabled by default.
    - If your local Splunk lab uses a self-signed certificate on port `8089`, export Splunk's CA certificate (`.pem`) and set `SPLUNK_CA_BUNDLE=path\to\splunk-ca.pem` in `.env` rather than disabling TLS verification.
+   - Splunk's default out-of-the-box `SplunkServerDefaultCert` certificate does not include `localhost` in its CN/SAN; if connecting to `https://localhost:8089` with Splunk's default cert, set `SPLUNK_TLS_CHECK_HOSTNAME=false` alongside `SPLUNK_CA_BUNDLE` so CA signature verification remains enforced.
 
 ---
 

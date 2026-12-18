@@ -75,6 +75,7 @@ class Settings(BaseSettings):
     splunk_username: str = ""
     splunk_password: str = ""
     splunk_verify_tls: bool = True
+    splunk_tls_check_hostname: bool = True
     splunk_ca_bundle: str = ""
     splunk_default_index: str = "main"
     splunk_request_timeout_seconds: int = 30
@@ -83,6 +84,7 @@ class Settings(BaseSettings):
     splunk_hec_url: str = ""
     splunk_hec_token: str = ""
     splunk_hec_verify_tls: bool = True
+    splunk_hec_tls_check_hostname: bool = True
     splunk_hec_ca_bundle: str = ""
     splunk_simulation_index: str = "sentinelx_sim"
 

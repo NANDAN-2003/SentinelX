@@ -11,7 +11,7 @@ from urllib.parse import urlparse, urlunparse
 
 import httpx
 
-from app.core.config import Settings
+from app.core.config import BACKEND_DIR, REPO_ROOT, Settings
 from app.integrations.splunk.exceptions import (
     SplunkAuthError,
     SplunkConfigError,
@@ -57,6 +57,48 @@ def sanitize_base_url(raw_url: str) -> str:
     return urlunparse((parsed.scheme, netloc, parsed.path.rstrip("/"), "", "", ""))
 
 
+def resolve_ssl_verify_option(
+    verify_tls: bool,
+    check_hostname: bool,
+    ca_bundle: str,
+    bundle_label: str = "SPLUNK_CA_BUNDLE",
+) -> Union[bool, ssl.SSLContext]:
+    """Build TLS verification flag or SSLContext with optional CA bundle and hostname check."""
+    if not verify_tls:
+        return False
+    cleaned = (ca_bundle or "").strip()
+    if cleaned:
+        ca_path = Path(cleaned)
+        if not ca_path.is_absolute():
+            for candidate in (ca_path, BACKEND_DIR / ca_path, REPO_ROOT / ca_path):
+                try:
+                    if candidate.is_file():
+                        ca_path = candidate.resolve()
+                        break
+                except OSError:
+                    continue
+        try:
+            exists = ca_path.is_file()
+        except OSError as exc:
+            raise SplunkConfigError(f"Cannot access configured {bundle_label}: {exc}") from exc
+        if not exists:
+            raise SplunkConfigError(f"Configured {bundle_label} file does not exist.")
+        try:
+            ctx = ssl.create_default_context(cafile=str(ca_path))
+            if not check_hostname:
+                ctx.check_hostname = False
+            return ctx
+        except (ssl.SSLError, OSError, ValueError) as exc:
+            raise SplunkTLSError(
+                f"Failed to load {bundle_label} certificate: {exc}"
+            ) from exc
+    if not check_hostname:
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        return ctx
+    return True
+
+
 class SplunkClient:
     """Modular synchronous client for Splunk Enterprise REST API."""
 
@@ -75,24 +117,12 @@ class SplunkClient:
         return sanitize_base_url(self.settings.splunk_base_url)
 
     def _resolve_verify_option(self) -> Union[bool, ssl.SSLContext]:
-        ca_bundle = (self.settings.splunk_ca_bundle or "").strip()
-        if ca_bundle:
-            ca_path = Path(ca_bundle)
-            try:
-                exists = ca_path.is_file()
-            except OSError as exc:
-                raise SplunkConfigError(
-                    f"Cannot access configured SPLUNK_CA_BUNDLE: {exc}"
-                ) from exc
-            if not exists:
-                raise SplunkConfigError("Configured SPLUNK_CA_BUNDLE file does not exist.")
-            try:
-                return ssl.create_default_context(cafile=str(ca_path))
-            except (ssl.SSLError, OSError, ValueError) as exc:
-                raise SplunkTLSError(
-                    f"Failed to load SPLUNK_CA_BUNDLE certificate: {exc}"
-                ) from exc
-        return self.settings.splunk_verify_tls
+        return resolve_ssl_verify_option(
+            verify_tls=self.settings.splunk_verify_tls,
+            check_hostname=self.settings.splunk_tls_check_hostname,
+            ca_bundle=self.settings.splunk_ca_bundle,
+            bundle_label="SPLUNK_CA_BUNDLE",
+        )
 
     def _build_client(self) -> httpx.Client:
         base_url = self.sanitized_url
@@ -156,7 +186,15 @@ class SplunkClient:
             ) from exc
         except httpx.ConnectError as exc:
             cause = exc.__cause__
-            if isinstance(cause, ssl.SSLError) or "SSL" in str(exc) or "CERTIFICATE" in str(exc):
+            err_text = f"{cause} {exc}".lower()
+            if isinstance(cause, ssl.SSLError) or "ssl" in err_text or "certificate" in err_text:
+                if "hostname mismatch" in err_text:
+                    raise SplunkTLSError(
+                        "TLS certificate verification failed connecting to Splunk "
+                        "(hostname mismatch; if using Splunk's default SplunkServerDefaultCert "
+                        "on localhost, set SPLUNK_TLS_CHECK_HOSTNAME=false alongside "
+                        "SPLUNK_CA_BUNDLE)."
+                    ) from exc
                 raise SplunkTLSError(
                     "TLS certificate verification failed connecting to Splunk."
                 ) from exc

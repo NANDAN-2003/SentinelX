@@ -35,7 +35,7 @@
 ## 2. Splunk Integration Issues
 
 - **`misconfigured`:** Check `SPLUNK_BASE_URL` and ensure `SPLUNK_TOKEN` (when `SPLUNK_AUTH_METHOD=token`) or `SPLUNK_USERNAME` / `SPLUNK_PASSWORD` (when `SPLUNK_AUTH_METHOD=basic`) are set in `.env`.
-- **`tls_error`:** Splunk Enterprise uses a self-signed certificate on `:8089` by default. Export Splunk's root/CA `.pem` certificate and set `SPLUNK_CA_BUNDLE=C:\path\to\splunk-ca.pem` in `.env` rather than disabling `SPLUNK_VERIFY_TLS`.
+- **`tls_error`:** Splunk Enterprise uses a self-signed certificate on `:8089` by default. Export Splunk's root/CA `.pem` certificate and set `SPLUNK_CA_BUNDLE=C:\path\to\splunk-ca.pem` in `.env` rather than disabling `SPLUNK_VERIFY_TLS`. If Splunk's default `SplunkServerDefaultCert` triggers a hostname mismatch for `localhost`, also set `SPLUNK_TLS_CHECK_HOSTNAME=false` while keeping `SPLUNK_VERIFY_TLS=true` and `SPLUNK_CA_BUNDLE` set.
 - **`DATA_UNAVAILABLE` on Validation Tests:** Ensure the Splunk index contains matching telemetry within the test's `earliest_time`..`latest_time` window and that `SENTINELX-WIN-001`'s inline `earliest=-5m` covers the generated events.
 
 ---
